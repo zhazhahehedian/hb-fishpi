@@ -135,7 +135,11 @@ function Me({ user }: { user: SessionUser }) {
       <Page>
         <PageHeader
           title="账号资料"
-          description="资料来自 LINUX DO，每次登录时同步。"
+          description={
+            user.fishpiId
+              ? "资料来自摸鱼派，每次登录时同步。"
+              : "资料来自 LINUX DO，每次登录时同步。"
+          }
         />
         <Panel className="flex flex-wrap items-center gap-x-4 gap-y-3 p-5">
           <Avatar name={user.displayName} src={user.avatarUrl} size={60} />
@@ -231,20 +235,28 @@ function Me({ user }: { user: SessionUser }) {
                     </Swap>
                   ),
                 },
-                {
-                  label: "发出的金额",
-                  value: `${totals?.sentAmount ?? "0.00"} LDC`,
-                  note: "大家领到的合计",
-                },
+                ...(user.fishpiId
+                  ? []
+                  : [
+                      {
+                        label: "发出的金额",
+                        value: `${totals?.sentAmount ?? "0.00"} LDC`,
+                        note: "大家领到的合计",
+                      },
+                    ]),
                 {
                   label: "参与的红包",
                   value: `${totals?.participatedCount ?? 0} 个`,
                 },
-                {
-                  label: "领到",
-                  value: `${totals?.receivedAmount ?? "0.00"} LDC`,
-                  note: "领取和中奖的合计",
-                },
+                ...(user.fishpiId
+                  ? []
+                  : [
+                      {
+                        label: "领到",
+                        value: `${totals?.receivedAmount ?? "0.00"} LDC`,
+                        note: "领取和中奖的合计",
+                      },
+                    ]),
               ]}
             />
           </Panel>
@@ -252,9 +264,8 @@ function Me({ user }: { user: SessionUser }) {
 
         {user.balance && <MeBalance user={user} />}
 
-        <MeTips user={user} />
-
-        <MeMerchant user={user} />
+        {!user.fishpiId && <MeTips user={user} />}
+        {!user.fishpiId && <MeMerchant user={user} />}
 
         {/* Its own read: the page does not wait for it, and without it
             the section stays away. */}
@@ -263,7 +274,7 @@ function Me({ user }: { user: SessionUser }) {
         <PersonalTokensSection user={user} />
 
         {/* Its own read too: only for those who have pasted a key. */}
-        <PointsKeysSection user={user} />
+        {!user.fishpiId && <PointsKeysSection user={user} />}
 
         <PageSection title="资料" id="me-profile">
           <InfoList
@@ -292,27 +303,36 @@ function Me({ user }: { user: SessionUser }) {
                 value: <span className="font-mono text-sm">{user.id}</span>,
                 action: <CopyButton value={user.id} label="本账号 ID" />,
               },
-              {
-                label: "隐私邮箱",
-                value: email ?? "未提供",
-                action: email ? (
-                  <CopyButton value={email} label="隐私邮箱" />
-                ) : undefined,
-                // 私信通知 (docs/notification-design.md §4) go to it.
-                note: (
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span>
-                      由 LINUX DO Connect 提供，发到这里的信会变成你的社区私信。
-                    </span>
-                    <MoreLink
-                      href="/notifications"
-                      onGo={() => void leaveTo({ to: "/notifications" })}
-                    >
-                      私信通知设置
-                    </MoreLink>
-                  </span>
-                ),
-              },
+              user.fishpiId
+                ? {
+                    label: "摸鱼派 ID",
+                    value: user.fishpiId,
+                    action: (
+                      <CopyButton value={user.fishpiId} label="摸鱼派 ID" />
+                    ),
+                  }
+                : {
+                    label: "隐私邮箱",
+                    value: email ?? "未提供",
+                    action: email ? (
+                      <CopyButton value={email} label="隐私邮箱" />
+                    ) : undefined,
+                    // 私信通知 (docs/notification-design.md §4) go to it.
+                    note: (
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>
+                          由 LINUX DO Connect
+                          提供，发到这里的信会变成你的社区私信。
+                        </span>
+                        <MoreLink
+                          href="/notifications"
+                          onGo={() => void leaveTo({ to: "/notifications" })}
+                        >
+                          私信通知设置
+                        </MoreLink>
+                      </span>
+                    ),
+                  },
             ]}
           />
         </PageSection>

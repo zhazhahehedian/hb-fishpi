@@ -1,3 +1,4 @@
+import { FPC_SYSTEM_ID } from "@hb/contracts";
 import { and, eq } from "drizzle-orm";
 import { createDb } from "../db/client";
 import { activities } from "../db/schema";
@@ -45,6 +46,15 @@ export async function deleteActivity(
     return deletionResult(row);
   }
   if (row.version !== version) activityConflict();
+  if (
+    row.pointsSystemId === FPC_SYSTEM_ID &&
+    (await env.DB.prepare(
+      "SELECT 1 FROM fishpi_orders WHERE activity_id=? AND status NOT IN ('refunded','closed')",
+    )
+      .bind(id)
+      .first())
+  )
+    invalidActivity("请先在红包页处理鱼排积分订单");
   if (row.openedAt !== null || row.claimedCount !== 0)
     invalidActivity("只能删除从未开放且没有领取记录的草稿");
   // 定时开放: its timing (and a 🐟额红包's lock) goes first (scheduled-opening §1).

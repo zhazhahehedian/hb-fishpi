@@ -17,7 +17,7 @@ test.describe("外壳", () => {
     await expect(page.locator("#boot")).toBeVisible();
     await openApp(page);
     await expect(page.locator("#boot")).toHaveCount(0);
-    await expect(page).toHaveTitle("lafish的红包站");
+    await expect(page).toHaveTitle("鱼排红包");
     await expect(page.locator("#root")).not.toHaveAttribute("inert");
     const stamp = page.locator("#build-stamp");
     await expect(stamp).toHaveText(/^build @ [1-9]\d*$/);
@@ -66,7 +66,7 @@ test.describe("外壳", () => {
       misses += 1;
       return route.fulfill({
         contentType: "text/html",
-        body: "<!doctype html><title>lafish的红包站</title>",
+        body: "<!doctype html><title>鱼排红包</title>",
       });
     });
     let loads = 0;
@@ -176,14 +176,14 @@ test.describe("外壳", () => {
     await openApp(page, "/history");
     await expect(page.getByRole("heading", { name: "红包记录" })).toBeVisible();
     await expect(page.getByText("登录后可以使用。")).toBeVisible();
-    await expect(page).toHaveTitle("红包记录 · lafish的红包站");
+    await expect(page).toHaveTitle("红包记录 · 鱼排红包");
   });
 
   test("帮助、运行状态和未找到页面", async ({ page }) => {
     await mockSession(page, viewer);
     await openApp(page, "/help");
     await expect(page.getByRole("heading", { name: "帮助" })).toBeVisible();
-    await expect(page).toHaveTitle("帮助 · lafish的红包站");
+    await expect(page).toHaveTitle("帮助 · 鱼排红包");
 
     await page.route("**/api/health", (route) =>
       route.fulfill({ json: { status: "ok" } }),

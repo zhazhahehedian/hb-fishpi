@@ -8,7 +8,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#6e0f1b" />
+    <meta name="theme-color" content="#9ed6ef" />
     <!--page-meta-->
     <!--brand-icon-->
     <script>
@@ -42,7 +42,7 @@
         if (bar)
           bar.setAttribute(
             "content",
-            full ? (dark ? "#1e1719" : "#f3e6e5") : dark ? "#2a0710" : "#6e0f1b",
+            full ? (dark ? "#161b24" : "#f2f8fc") : dark ? "#13283d" : "#9ed6ef",
           );
         if (!dark) return;
         root.dataset.mode = "dark";
@@ -53,7 +53,7 @@
     </script>
     <style>
       /* Boot loader: painted before any JS or app CSS arrives. Colours mirror
-         the 夜灯 tokens: the gradients below are the resting state of the
+         the ocean glass theme: the gradients below are the resting state of the
          desktop background plus its three glows, and .boot-frame matches the
          window glass (docs/redesign/02-shell.md §8). */
       html,
@@ -61,7 +61,7 @@
         height: 100%;
         margin: 0;
         overflow: clip;
-        background: #3a0710;
+        background: #63a5d8;
       }
       /* Absolute, not fixed: iOS Safari colours its strips above and below
          the page from the root's background when the page loads, and a
@@ -75,27 +75,27 @@
         background:
           radial-gradient(
             42vmax 42vmax at 10% 108%,
-            rgb(242 196 109 / 0.42),
+            rgb(92 224 246 / 0.54),
             transparent 70%
           ),
           radial-gradient(
             30vmax 30vmax at 84% -6%,
-            rgb(255 122 92 / 0.3),
+            rgb(255 138 112 / 0.48),
             transparent 70%
           ),
           radial-gradient(
             18vmax 18vmax at 92% 96%,
-            rgb(242 196 109 / 0.18),
+            rgb(255 178 142 / 0.36),
             transparent 70%
           ),
-          radial-gradient(120% 100% at 15% 0%, #a21d2c 0%, #6e0f1b 48%, #3a0710 100%);
+          radial-gradient(120% 100% at 15% 0%, #a5e9fa 0%, #9ed6ef 48%, #63a5d8 100%);
         font-family:
           system-ui,
           -apple-system,
           "PingFang SC",
           "Microsoft YaHei UI",
           sans-serif;
-        color: #2a1519;
+        color: #17232e;
       }
       /* Squircle corners: elements with data-squircle are clipped by the
          script below using their --sq-r radius, like <Squircle> in the app. */
@@ -133,23 +133,23 @@
         display: grid;
         place-items: center;
         border-radius: var(--sq-r);
-        background: rgb(255 250 248 / 0.84);
-        -webkit-backdrop-filter: blur(22px) saturate(1.4);
-        backdrop-filter: blur(22px) saturate(1.4);
+        background: rgb(245 251 255 / 0.7);
+        -webkit-backdrop-filter: blur(28px) saturate(1.75) brightness(1.04);
+        backdrop-filter: blur(28px) saturate(1.75) brightness(1.04);
         box-shadow:
           inset 0 1px 0 rgb(255 255 255 / 0.95),
           inset 0 0 0 1px rgb(255 255 255 / 0.5);
       }
       @media (max-width: 639px), (max-height: 559px) {
         #boot .boot-frame {
-          background: rgb(255 250 248 / 0.92);
+          background: rgb(245 251 255 / 0.92);
         }
       }
       /* 深色: the same as .desktop-bg and .window-glass under data-site-dark
          in src/styles.css. */
       html[data-site-dark],
       html[data-site-dark] body {
-        background: #16030a;
+        background: #08101a;
       }
       /* 满屏 (phones): the root has the window's colour (src/styles.css,
          .app-window-frame), which iOS Safari then gives the strips above
@@ -157,11 +157,11 @@
       @media (max-width: 639px), (max-height: 559px) {
         html,
         body {
-          background: rgb(243 230 229);
+          background: rgb(242 248 252);
         }
         html[data-site-dark],
         html[data-site-dark] body {
-          background: rgb(30 23 25);
+          background: rgb(22 27 36);
         }
       }
       html[data-site-dark] #boot {
@@ -169,33 +169,33 @@
         background:
           radial-gradient(
             42vmax 42vmax at 10% 108%,
-            rgb(242 196 109 / 0.2),
+            rgb(64 176 218 / 0.24),
             transparent 70%
           ),
           radial-gradient(
             30vmax 30vmax at 84% -6%,
-            rgb(255 122 92 / 0.16),
+            rgb(255 124 98 / 0.22),
             transparent 70%
           ),
           radial-gradient(
             18vmax 18vmax at 92% 96%,
-            rgb(242 196 109 / 0.1),
+            rgb(242 184 128 / 0.14),
             transparent 70%
           ),
-          radial-gradient(120% 100% at 15% 0%, #5c1019 0%, #2e0710 48%, #16030a 100%);
+          radial-gradient(120% 100% at 15% 0%, #13283d 0%, #0d1b2b 48%, #08101a 100%);
       }
       html[data-site-dark] #boot .boot-plate {
         box-shadow: 0 30px 60px -28px rgb(0 0 0 / 0.8);
       }
       html[data-site-dark] #boot .boot-frame {
-        background: rgb(30 24 26 / 0.86);
+        background: rgb(22 28 38 / 0.86);
         box-shadow:
           inset 0 1px 0 rgb(255 255 255 / 0.08),
           inset 0 0 0 1px rgb(255 255 255 / 0.08);
       }
       @media (max-width: 639px), (max-height: 559px) {
         html[data-site-dark] #boot .boot-frame {
-          background: rgb(30 24 26 / 0.94);
+          background: rgb(22 28 38 / 0.94);
         }
       }
       /* Loading shows the desktop and the mark alone (02 §8, 2026-11-16):
@@ -594,8 +594,8 @@
           // edge (a third of the width along the 顶栏, two fifths of the
           // height below it).
           const fogColor = document.documentElement.hasAttribute("data-site-dark")
-            ? "30 24 26"
-            : "255 250 248";
+            ? "22 28 38"
+            : "245 251 255";
           const fogBand = (dir, band) =>
             `linear-gradient(${dir}, ${[0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1]
               .map(

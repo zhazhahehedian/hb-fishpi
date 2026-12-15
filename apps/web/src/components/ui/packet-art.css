@@ -1,0 +1,79 @@
+@layer components {
+  /* Proportions follow the height set by each host, down to the phone thumbnail. */
+  .packet-art,
+  .packet-back {
+    position: relative;
+    display: block;
+    flex: none;
+    height: var(--packet-height);
+    aspect-ratio: 5 / 7;
+    overflow: hidden;
+    border-radius: 10% / 7.14%;
+    background: linear-gradient(155deg, #ff6445, #ea2421 44%, #c50d16);
+    box-shadow:
+      inset 0 1px 1px #ffb589,
+      inset 0 -2px 1px #ad1216,
+      0 2px 3px #84111129,
+      0 12px 22px -10px #9c261254;
+  }
+
+  .packet-art::before,
+  .packet-back::before {
+    content: "";
+    position: absolute;
+    inset: -12% -10% 79%;
+    border-radius: 0 0 50% 50%;
+    background: linear-gradient(165deg, #ff9563, #ff402d 76%);
+    box-shadow:
+      0 1px 0 #ffd275,
+      0 4px 6px #8f080830;
+  }
+
+  .packet-coin {
+    position: absolute;
+    width: 22%;
+    aspect-ratio: 1;
+    left: 39%;
+    top: 13%;
+    border-radius: 50%;
+    background: linear-gradient(155deg, #fff9bc, #ffcf48 55%, #f69d1f);
+    box-shadow:
+      inset 0 1px 1px #fff5ae,
+      0 2px 1px #ad291f80;
+  }
+  .packet-coin::after {
+    content: "";
+    position: absolute;
+    inset: 32%;
+    border-radius: 22%;
+    background: #d44419;
+    box-shadow:
+      inset 0 1px 2px #9f361c,
+      0 1px 0 #ffeb9e;
+  }
+
+  .packet-print {
+    position: absolute;
+    inset: auto 6% 6%;
+    aspect-ratio: 1;
+    border-radius: 12%;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px #ffbe60,
+      0 2px 3px #97171255;
+  }
+  .packet-print img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .hb-cover .packet-art {
+    --packet-height: clamp(64px, 12cqh, 120px);
+    rotate: -5deg;
+    box-shadow:
+      0 0 0 2px #ffe5a3,
+      0 8px 15px -5px #71000980;
+  }
+}

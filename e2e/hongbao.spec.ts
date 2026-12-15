@@ -355,7 +355,9 @@ function paymentOf(claim: ClaimDetail) {
 }
 
 async function readClipboard(page: Page) {
-  return page.evaluate(() => navigator.clipboard.readText());
+  // Windows 剪贴板会把换行转成 CRLF。
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  return text.replaceAll("\r\n", "\n");
 }
 
 test.describe("红包页", () => {
@@ -1052,7 +1054,7 @@ test.describe("红包页", () => {
       live += 1;
     });
     await openApp(page, path);
-    await expect(page).toHaveTitle("周末红包 · lafish的红包站");
+    await expect(page).toHaveTitle("周末红包 · 鱼排红包");
     await expect(
       page.getByRole("heading", { name: "周末红包", level: 1 }),
     ).toBeVisible();

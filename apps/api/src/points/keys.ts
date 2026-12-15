@@ -3,7 +3,11 @@
 // Whose account it pays from is the issuer's word: shown, not required to
 // be the sender's own (§1).
 
-import { type LdcActivityInput, ldcTotalMinor } from "@hb/contracts";
+import {
+  FPC_SYSTEM_ID,
+  type LdcActivityInput,
+  ldcTotalMinor,
+} from "@hb/contracts";
 import type { ApiBindings } from "../env";
 import { decryptString, encryptString } from "../security/crypto";
 import { issuerBalance } from "./issuer";
@@ -109,6 +113,8 @@ export async function listMyKeys(env: ApiBindings, userId: string) {
 }
 
 function usable(system: PointsSystemRow) {
+  if (system.id === FPC_SYSTEM_ID)
+    pointsError(409, "FPC_MANAGED", "鱼排积分由站点管理，无需个人密钥");
   if (system.status !== "online")
     pointsError(409, "POINTS_NOT_ONLINE", "这个积分现在没有上线");
 }

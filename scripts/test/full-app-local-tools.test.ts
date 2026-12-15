@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createLocalExperienceHome,
   createLocalLoginResponse,
   createLocalOAuthAuthorizeResponse,
   nodeHeadersFromWebResponse,
@@ -9,6 +10,16 @@ import {
 const origin = "http://127.0.0.1:4195";
 
 describe("full-app local experience OAuth bridge", () => {
+  it("marks simulated payments and links both roles to local sign-in", () => {
+    const page = createLocalExperienceHome(origin);
+    expect(page).toContain("不会收发真实积分");
+    for (const role of ["author", "recipient"]) {
+      expect(page).toContain(
+        `/__local/full-app/login?role=${role}&returnTo=%2F`,
+      );
+    }
+  });
+
   it("rewrites only Connect authorize redirects to the local bridge", () => {
     const external =
       "https://connect.linux.do/oauth2/authorize?response_type=code&state=abc";

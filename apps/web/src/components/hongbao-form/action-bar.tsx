@@ -66,6 +66,7 @@ export function ActionBar({
  * other one waits.
  */
 export function SaveButtons({
+  payFirst = false,
   submit,
   opened,
   scheduled = false,
@@ -75,6 +76,7 @@ export function SaveButtons({
   onUnschedule,
   small = false,
 }: {
+  payFirst?: boolean;
   submit: Submit;
   /** Opened, or timed to open: only 保存修改 (scheduled-opening §2). */
   opened: boolean;
@@ -108,7 +110,9 @@ export function SaveButtons({
         ? "重试原提交"
         : scheduled
           ? "保存并定时"
-          : "保存并开放";
+          : payFirst
+            ? "保存并去支付"
+            : "保存并开放";
   if (opened)
     return (
       <Button

@@ -3,6 +3,7 @@
 // first claim after it does), and a timing that cannot open gives its 🐟
 // back and says why.
 import {
+  FPC_SYSTEM_ID,
   type LdcActivityInput,
   type LdcOpeningBlockedReason,
   ldcTotalMinor,
@@ -76,6 +77,8 @@ export async function scheduleActivity(
     throw new ActivityError(409, "ACTIVITY_OPENED", "红包已经开放了。");
   if (row.version !== input.version) activityConflict();
   if (input.at === null) return takeBack(env, row);
+  if (row.pointsSystemId === FPC_SYSTEM_ID)
+    throw new ActivityError(409, "FPC_SCHEDULE", "鱼排红包请在支付后直接开放");
   const now = Date.now();
   // To the minute, as it is chosen and shown.
   const at = Math.floor(Date.parse(input.at) / 60_000) * 60_000;

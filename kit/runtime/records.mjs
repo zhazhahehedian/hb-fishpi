@@ -56,6 +56,7 @@ export function submissionsOf(records) {
   const ledgered = records.protocol >= LEDGER_PROTOCOL;
   const scenario = startScenario({
     hongbao: {
+      ...(ledgered && hongbao.points?.unit === "FPC" ? { id: hongbao.id } : {}),
       total: hongbao.total,
       ...(!ledgered ? { count: hongbao.count, minEach: hongbao.minEach } : {}),
       openedAt: hongbao.openedAt,

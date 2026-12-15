@@ -4,12 +4,12 @@ import {
   AlertTriangle,
   Braces,
   ChevronRight,
+  Dices,
   Equal,
   KeyRound,
-  ListOrdered,
   Lock,
   Plus,
-  Shuffle,
+  SlidersHorizontal,
   Store,
   Timer,
   Trash2,
@@ -132,7 +132,7 @@ export const modeOptions: {
     value: "random",
     title: "拼手气",
     description: "总额随机分成几份",
-    icon: Shuffle,
+    icon: Dices,
   },
   {
     value: "timed_draw",
@@ -150,7 +150,7 @@ export const modeOptions: {
     value: "custom",
     title: "自定义金额",
     description: "一行一份，自己定",
-    icon: ListOrdered,
+    icon: SlidersHorizontal,
   },
   {
     value: "code",
@@ -546,6 +546,23 @@ export function FundingChoice({
   const merchantWork = useMerchantNeedsWork();
   const { total } = plan(form);
   if (locked) return null;
+  if (user?.fishpiId)
+    return (
+      <div className="grid gap-2">
+        <p className="text-sm text-ink-2">
+          鱼排积分 · FPC（本地模拟）
+          <br />
+          保存后由你支付奖池，参与者免费领取。结束后可退回未发积分。
+        </p>
+        {judgeRefusesPoints && (
+          <FundingLine
+            state="points:judge"
+            tone="warn"
+            text="这个判定器不支持整数三方积分（未声明 meta.points），请换一个支持积分的判定器"
+          />
+        )}
+      </div>
+    );
   if (
     form.funding === "merchant" &&
     !(funding.data?.enabled && user?.balance) &&

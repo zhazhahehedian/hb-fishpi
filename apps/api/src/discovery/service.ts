@@ -1,6 +1,7 @@
 import {
   type ActivityRewardFilter,
   ARCHIVE_DELAY_MS,
+  attachedPageOf,
   type ClaimResult,
   type DiscoveryCard,
   type DiscoveryList,
@@ -9,6 +10,7 @@ import {
   type PublicActivity,
 } from "@hb/contracts";
 import { and, asc, desc, eq, gt, lt, or, type SQL, sql } from "drizzle-orm";
+import { resolveAttachedPageUrl } from "../activities/attached-page";
 import { getClaimDetail } from "../activities/claim-queries";
 import { submissionPasswordMatched } from "../activities/claim-service";
 import { registrationStatus } from "../activities/draw-storage";
@@ -237,8 +239,18 @@ async function list(
  */
 async function withPageSwitches(env: ApiBindings, items: DiscoveryCard[]) {
   if (!items.some((item) => item.page)) return items;
-  if ((await readBalanceSettings(env)).pageEnabled) return items;
-  return items.map(({ page: _page, ...item }) => item);
+  if (!(await readBalanceSettings(env)).pageEnabled)
+    return items.map(({ page: _page, ...item }) => item);
+  return items.map((item) => {
+    if (!item.page) return item;
+    const resolved = resolveAttachedPageUrl(env, item.page.url);
+    return resolved === item.page.url
+      ? item
+      : {
+          ...item,
+          page: attachedPageOf(resolved, item.page.autoOpen === true),
+        };
+  });
 }
 
 export function listSquare(

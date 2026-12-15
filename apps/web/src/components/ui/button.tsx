@@ -41,20 +41,17 @@ export type ButtonSize = NonNullable<
   VariantProps<typeof buttonVariants>["size"]
 >;
 
-/**
- * Squircle radius per button height (32 → 11, 36 → 12, 40 → 13, 44 → 14,
- * 48 → 15).
- */
+/** Capsule ends for text actions, circles for square toolbar controls. */
 export const buttonRadius = {
-  xs: 11,
-  sm: 12,
-  bar: 13,
-  md: 14,
-  lg: 15,
-  "icon-xs": 11,
-  "icon-sm": 12,
-  "icon-bar": 13,
-  icon: 14,
+  xs: 16,
+  sm: 18,
+  bar: 20,
+  md: 22,
+  lg: 24,
+  "icon-xs": 16,
+  "icon-sm": 18,
+  "icon-bar": 20,
+  icon: 22,
 } satisfies Record<ButtonSize, number>;
 
 /** Each size's height: a button is never narrower than it is tall. */
@@ -88,6 +85,8 @@ export function useButtonShape(radius: number, height: number): CSSProperties {
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
   VariantProps<typeof buttonVariants> & {
     ref?: Ref<HTMLButtonElement>;
+    /** Corner radius in px for both the button and its fill. */
+    radius?: number;
     /** Where the words sit while they change: "start" for left-set buttons. */
     labelAlign?: "center" | "start";
   };
@@ -97,13 +96,13 @@ export function Button({
   className,
   variant,
   size,
+  radius = buttonRadius[size ?? "md"],
   type = "button",
   style,
   labelAlign,
   children,
   ...props
 }: ButtonProps) {
-  const radius = buttonRadius[size ?? "md"];
   const shape = useButtonShape(radius, buttonHeight[size ?? "md"]);
   return (
     <button

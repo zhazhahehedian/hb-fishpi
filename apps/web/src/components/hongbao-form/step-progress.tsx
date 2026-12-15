@@ -2,11 +2,7 @@ import { motion } from "motion/react";
 import { durations, ease, useReducedMotionPref } from "../../lib/motion";
 import { Squircle } from "../ui/squircle";
 
-/**
- * How far the 发红包 flow is: the boot loader's bar (a 6px track, gold to
- * red). The gradient stays put along the track and is uncovered as the
- * steps go by, so the bar turns from gold to red on the way.
- */
+/** Progress follows the active step and uses the same tint as its number. */
 export function StepProgress({
   step,
   count,
@@ -20,7 +16,13 @@ export function StepProgress({
   const reduced = useReducedMotionPref();
   const covered = 100 - (step / count) * 100;
   return (
-    <div className="flex items-center gap-3 px-1">
+    <header className="send-progress flex items-center gap-3">
+      <h1
+        tabIndex={-1}
+        className="mr-auto text-xl font-semibold text-ink outline-none"
+      >
+        发红包
+      </h1>
       <Squircle radius={3}>
         <div
           role="progressbar"
@@ -29,7 +31,7 @@ export function StepProgress({
           aria-valuemax={count}
           aria-valuenow={step}
           aria-valuetext={`第 ${step} 步，共 ${count} 步：${title}`}
-          className="step-track relative min-w-0 flex-1"
+          className="step-track relative w-24"
         >
           <motion.span
             aria-hidden="true"
@@ -43,6 +45,6 @@ export function StepProgress({
       <span className="shrink-0 text-xs text-ink-3 tabular-nums">
         {step} / {count}
       </span>
-    </div>
+    </header>
   );
 }

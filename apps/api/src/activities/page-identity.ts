@@ -14,7 +14,7 @@ import { validator } from "hono/validator";
 import { requireActorMutation } from "../auth/personal-token";
 import type { ApiBindings, ApiContext } from "../env";
 import { base64UrlEncode } from "../security/crypto";
-import { attachedPagesOn } from "./attached-page";
+import { attachedPagesOn, resolveAttachedPageUrl } from "./attached-page";
 import { ActivityError, activityNotFound } from "./errors";
 import { ActivityValidationError } from "./routes";
 import { configuration } from "./service";
@@ -173,9 +173,14 @@ export async function signPageIdentity(
       "TOKEN_CLAIMS_OFF",
       "红包作者关了“允许用令牌领”，这个红包只能在网页上领。",
     );
-  const pageUrl = configuration(row).pageUrl;
-  if (!pageUrl || row.pageStoppedAt !== null || !(await attachedPagesOn(env)))
+  const rawPageUrl = configuration(row).pageUrl;
+  if (
+    !rawPageUrl ||
+    row.pageStoppedAt !== null ||
+    !(await attachedPagesOn(env))
+  )
     throw new ActivityError(404, "PAGE_NOT_FOUND", "这个红包没有附带网页。");
+  const pageUrl = resolveAttachedPageUrl(env, rawPageUrl);
   const issuedAt = Math.floor(Date.now() / 1000);
   const expires = issuedAt + LIFETIME_SECONDS;
   const user = {

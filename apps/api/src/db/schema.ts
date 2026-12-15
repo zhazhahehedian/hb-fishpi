@@ -3390,6 +3390,33 @@ export const pointsCalls = sqliteTable(
   ],
 );
 
+// One funding order per packet. Only a separately confirmed allocation can open it.
+export const fishpiOrders = sqliteTable(
+  "fishpi_orders",
+  {
+    activityId: text("activity_id")
+      .primaryKey()
+      .references(() => activities.id),
+    merchantNo: text("merchant_no").notNull().unique(),
+    orderNo: text("order_no").unique(),
+    payerOid: text("payer_oid").notNull(),
+    amount: integer("amount").notNull(),
+    allocated: integer("allocated").notNull().default(0),
+    refunded: integer("refunded").notNull().default(0),
+    status: text("status").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    check(
+      "fishpi_order_valid",
+      sql`${t.amount}>0 AND ${t.amount}%100=0
+    AND ${t.allocated} BETWEEN 0 AND ${t.amount} AND ${t.allocated}%100=0
+    AND ${t.refunded} BETWEEN 0 AND ${t.allocated} AND ${t.refunded}%100=0
+    AND ${t.status} IN ('creating','pending','paid','funded','refunding','refunded','closed')`,
+    ),
+  ],
+);
+
 /** The site switch for 三方积分 (§1), versioned like 🐟额's. */
 export const pointsSettings = sqliteTable(
   "points_settings",

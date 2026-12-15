@@ -4,6 +4,7 @@
 // 额度 enough for this 红包 and what the sender's others may still pay.
 import {
   type AmountUnit,
+  FPC_SYSTEM_ID,
   formatAmountWithUnit,
   type LdcActivityInput,
   ldcTotalMinor,
@@ -11,6 +12,7 @@ import {
 } from "@hb/contracts";
 import { ActivityError } from "../activities/errors";
 import type { ApiBindings } from "../env";
+import { requireSandbox } from "../fishpi/credit";
 import { availableNow, committedElsewhere, readKey } from "./keys";
 import {
   type PointsSystemRow,
@@ -39,6 +41,7 @@ export async function requirePointsFunding(
   input: LdcActivityInput,
   chosen: boolean,
 ) {
+  if (input.pointsSystemId === FPC_SYSTEM_ID) requireSandbox(env);
   if (chosen && !(await readPointsSettings(env)).enabled)
     refuse("POINTS_DISABLED", "三方积分红包还没开放");
   const system = input.pointsSystemId
@@ -85,6 +88,15 @@ export async function pointsOpeningProblem(
   const pool =
     options.pool ??
     ldcTotalMinor(JSON.parse(activity.config) as LdcActivityInput);
+  if (system.id === FPC_SYSTEM_ID) {
+    requireSandbox(env);
+    const paid = await env.DB.prepare(
+      "SELECT 1 FROM fishpi_orders WHERE activity_id=? AND allocated=? AND status='funded'",
+    )
+      .bind(activity.id, pool)
+      .first();
+    return paid ? null : "请先在红包页支付并确认鱼排积分奖池";
+  }
   const [balance, elsewhere] = await Promise.all([
     availableNow(env, activity.authorId, system),
     committedElsewhere(env, activity.authorId, system.id, activity.id),
@@ -114,6 +126,7 @@ export async function pointsBlockedReason(
     ? await readSystem(env, activity.pointsSystemId)
     : null;
   if (system?.status !== "online") return "POINTS_NOT_ONLINE" as const;
+  if (system.id === FPC_SYSTEM_ID) return undefined;
   if (!(await readKey(env, system.id, activity.authorId)))
     return "POINTS_KEY_NEEDED" as const;
   return undefined;

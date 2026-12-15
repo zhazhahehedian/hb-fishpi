@@ -25,6 +25,11 @@ export function useIdentity() {
   const failed = session.isError || lastFailed;
   return {
     /** The first answer has arrived (or failed). */
+    fishpi: session.data?.fishpi === true,
+    fishpiCodeJudgeId:
+      typeof session.data?.fishpiCodeJudgeId === "string"
+        ? session.data.fishpiCodeJudgeId
+        : null,
     ready: !session.isPending || lastFailed,
     failed,
     /** It failed because the API is in 维护模式 (lib/maintenance.ts). */

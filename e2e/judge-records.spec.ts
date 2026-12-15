@@ -213,7 +213,7 @@ test.describe("判定记录", () => {
   }) => {
     const { asked } = await mockRecords(page);
     await openApp(page, `/🧧/${code}/📊`);
-    await expect(page).toHaveTitle("判定记录 · 猜数字 · lafish的红包站");
+    await expect(page).toHaveTitle("判定记录 · 猜数字 · 鱼排红包");
     await expect(
       page.getByRole("heading", { name: "判定记录", level: 1 }),
     ).toBeVisible();

@@ -37,10 +37,10 @@ export function resolveDark(pref: ThemePref): boolean {
 }
 
 /** Light and dark 背景's top colour, for the browser's own chrome. */
-const themeColor = { light: "#6e0f1b", dark: "#2a0710" } as const;
+const themeColor = { light: "#9ed6ef", dark: "#13283d" } as const;
 /** Full screen (a phone) the window's colour instead, as the page's root
  * has there for iOS Safari's strips (docs/redesign/02-shell.md §11). */
-const fullScreenColor = { light: "#f3e6e5", dark: "#1e1719" } as const;
+const fullScreenColor = { light: "#f2f8fc", dark: "#161b24" } as const;
 /** The app-window-frame's full-screen breakpoint (styles.css, index.html). */
 const fullScreen = () =>
   typeof window.matchMedia === "function"

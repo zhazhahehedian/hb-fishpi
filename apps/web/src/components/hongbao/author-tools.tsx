@@ -1,4 +1,8 @@
-import { type ActivityPoints, PAYOUT_FUNDS_WAIT_DAYS } from "@hb/contracts";
+import {
+  type ActivityPoints,
+  FPC_SYSTEM_ID,
+  PAYOUT_FUNDS_WAIT_DAYS,
+} from "@hb/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useAtom } from "jotai";
 import {
@@ -23,6 +27,7 @@ import { JudgeNoticeCallout } from "../judges/judge-notice";
 import { Callout, Panel } from "../page/page";
 import { Button, buttonVariants } from "../ui/button";
 import { ButtonLink, MoreLink } from "../ui/button-link";
+import { FishpiPool } from "./fishpi-pool";
 import { SenderLinks } from "./sender-links";
 
 /** Where a sender tops up the 集市应用 that pays (LINUX DO Credit). */
@@ -144,6 +149,14 @@ export function AuthorTools({
       className="grid gap-2"
       data-hb-part="author"
     >
+      {activity.points?.id === FPC_SYSTEM_ID && csrfToken && (
+        <FishpiPool
+          key={activity.id}
+          activity={activity}
+          ended={ended}
+          csrf={csrfToken}
+        />
+      )}
       {scheduled !== undefined && (
         <Callout
           tone="warning"

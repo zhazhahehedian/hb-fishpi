@@ -5,7 +5,13 @@ import { type ReactNode, useState } from "react";
 import { useBootDone } from "../../lib/boot";
 import { brand } from "../../lib/brand";
 import { cn } from "../../lib/cn";
-import { commandById, commands, isVisible, roleOf } from "../../lib/commands";
+import {
+  type CommandId,
+  commandById,
+  commands,
+  isVisible,
+  roleOf,
+} from "../../lib/commands";
 import { ease, useReducedMotionPref } from "../../lib/motion";
 import { useRecentInputs } from "../../lib/recent-inputs";
 import { useSessionUser } from "../../lib/session";
@@ -23,7 +29,8 @@ import { CommandLink } from "../shell/command-link";
 import { useSlot } from "../shell/slots";
 import { useWindowInfo } from "../shell/window-info";
 import { Button } from "../ui/button";
-import { IconTile } from "../ui/icon-tile";
+import { IconTile, type IconTone } from "../ui/icon-tile";
+import { PacketArt } from "../ui/packet-art";
 import { radius, Squircle } from "../ui/squircle";
 
 const statusDot = {
@@ -86,9 +93,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * How the cards lie (07 §1): up to four in one line on a wide window, then
- * three a line; two a line on a phone. 帮助中心, last, widens to fill its
- * line, so no line ends in a gap.
+ * Responsive shortcut grid: 2 columns on phones and 3 on desktop. 帮助中心,
+ * last, widens to fill any trailing space when permissions change the count.
  */
 const wideColumns = {
   2: "@wide/window:grid-cols-2",
@@ -113,37 +119,66 @@ function cardGrid(cards: number) {
   };
 }
 
+const commandTones: Partial<Record<CommandId, IconTone>> = {
+  history: "blue",
+  square: "coral",
+  rank: "amber",
+  judges: "indigo",
+  roadmap: "slate",
+  help: "mint",
+};
+
+const commandSummaries: Partial<Record<CommandId, string>> = {
+  history: "查看发出与领取",
+  square: "浏览社区公开红包",
+  rank: "手气与活跃榜单",
+  judges: "探索代码判定规则",
+  roadmap: "即将上线的新功能",
+  help: "玩法说明与常见问题",
+};
+
 /**
- * A 常用命令 as a card: its icon on its tile, its name, and what to
- * type for it, side by side (four to a line, two on a phone).
+ * A macOS utility shortcut tile: coloured icon, title + /command on the first
+ * row (keeping accessible order "标题 /cmd"), and a calm one-line summary.
  */
 function CommandCard({
   icon: Icon,
   title,
   typed,
-  solid = false,
+  summary,
+  tone,
 }: {
   icon: LucideIcon;
   title: string;
   /** What to type for it ("/history"). */
   typed: string;
-  solid?: boolean;
+  summary?: string;
+  tone?: IconTone;
 }) {
   return (
     <>
-      <IconTile icon={Icon} solid={solid} />
-      <span className="grid min-w-0 gap-0.5">
-        <span className="truncate text-sm font-medium text-ink">{title}</span>
-        <span className="truncate font-mono text-xs text-ink-3">{typed}</span>
+      <IconTile icon={Icon} tone={tone} />
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="flex min-w-0 flex-col @min-[28rem]/window:flex-row @min-[28rem]/window:items-baseline @min-[28rem]/window:justify-between @min-[28rem]/window:gap-2">
+          <span className="truncate text-[0.9375rem] font-semibold leading-[1.375rem] text-ink">
+            {title}
+          </span>
+          <span className="start-shortcut-cmd shrink-0 font-mono text-xs leading-4">
+            {typed}
+          </span>
+        </span>
+        {summary && (
+          <span className="hidden truncate text-xs leading-[1.125rem] text-ink-2 @min-[28rem]/window:block">
+            {summary}
+          </span>
+        )}
       </span>
     </>
   );
 }
 
-// Under 22rem (a 320px phone) the spacing tightens by 6px, so a five-glyph
-// title such as 判定器广场 still fits beside its icon (sweep 2026-11-21).
 const cardClass =
-  "choice flex min-w-0 items-center gap-2.5 px-3 py-2.5 text-left @max-[22rem]/window:gap-2 @max-[22rem]/window:px-2.5";
+  "start-shortcut flex min-w-0 items-center gap-2 px-2.5 py-3 text-left @min-[28rem]/window:gap-3 @min-[28rem]/window:px-3.5";
 
 /**
  * A lookup waiting on 再次确认 holds the box while its 口令 is typed there:
@@ -175,27 +210,45 @@ export function StartView() {
   const help = commandById("help");
 
   return (
-    <div className="flex min-h-full flex-col items-center px-4 pb-6 @wide/window:px-8">
-      {/* The page has no visible title (the brand is only in the tab's);
-          a screen reader still gets one to land on. */}
-      <h1 className="sr-only">{brand.name || brand.description}</h1>
-      <div className="h-[clamp(2rem,16cqh,8rem)] shrink-0 @wide/window:h-[clamp(3rem,24cqh,16rem)]" />
-      <div className="w-full max-w-[40rem]">
-        <div
-          ref={startSlot}
-          aria-hidden="true"
-          style={{ height: metrics.base + (lines - 1) * metrics.line }}
-        />
-        <div
-          ref={(element) => {
-            setHint(element);
-            return () =>
-              setHint((current) => (current === element ? null : current));
-          }}
-          className="min-h-9 px-1.5 pt-2.5"
-        />
+    <div className="start-page relative flex min-h-full flex-col items-center px-4 pt-3 pb-6 @wide/window:px-8 @wide/window:pt-5 @wide/window:pb-8">
+      <div className="my-auto flex w-full max-w-[44rem] flex-col items-center gap-5 @wide/window:gap-6">
+        {/* Prominent Brand Illustration & Quiet Title */}
+        <section
+          aria-label="主视觉"
+          className="flex w-full flex-col items-center gap-3.5"
+        >
+          <div aria-hidden="true" className="start-packets">
+            <span className="packet-back" />
+            <span className="packet-back" />
+            <PacketArt />
+          </div>
+          <div className="flex flex-col items-center gap-1 text-center">
+            <h1 className="text-[1.5rem] font-semibold tracking-[-0.015em] text-ink @wide/window:text-[1.75rem]">
+              {brand.name || brand.description}
+            </h1>
+            <p className="text-sm text-ink-2">输入口令拆红包，或给大家发一个</p>
+          </div>
+        </section>
+
+        {/* Omnibox Slot & Hint: geometry stays fixed so flight never shifts */}
+        <section aria-label="口令与命令输入" className="w-full">
+          <div
+            ref={startSlot}
+            aria-hidden="true"
+            style={{ height: metrics.base + (lines - 1) * metrics.line }}
+          />
+          <div
+            ref={(element) => {
+              setHint(element);
+              return () =>
+                setHint((current) => (current === element ? null : current));
+            }}
+            className="min-h-8 px-1.5 pt-2"
+          />
+        </section>
+
         {/* minmax(0,1fr): long chips wrap instead of widening the page. */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-1">
+        <div className="grid w-full grid-cols-[minmax(0,1fr)] gap-3.5">
           {user && recent.length > 0 && (
             <Reveal index={0}>
               <Row label="最近输入">
@@ -247,7 +300,7 @@ export function StartView() {
                 theirs (a screen reader still hears its name). */}
             <nav
               aria-label="常用命令"
-              className={cn("grid grid-cols-2 gap-2", layout.grid)}
+              className={cn("grid grid-cols-2 gap-2.5", layout.grid)}
             >
               {quick.map((command) => (
                 <Squircle key={command.id} radius={radius.choice}>
@@ -258,26 +311,27 @@ export function StartView() {
                   >
                     <CommandCard
                       icon={command.icon}
+                      tone={commandTones[command.id]}
                       title={command.title}
                       typed={`/${command.name}`}
+                      summary={commandSummaries[command.id]}
                     />
                   </CommandLink>
                 </Squircle>
               ))}
-              {/* 帮助中心 (docs/help-center-design.md §2.1), last and
-                  widened, in gold: where to go when unsure. All commands
-                  are still a / away in the 输入框. */}
+              {/* Help fills any space left at the end of the last row. */}
               <Squircle radius={radius.choice}>
                 <CommandLink
                   command={help}
-                  className={cn(cardClass, "choice-gold", layout.last)}
+                  className={cn(cardClass, layout.last)}
                   title="帮助中心 · /help"
                 >
                   <CommandCard
                     icon={help.icon}
                     title="帮助中心"
                     typed="/help"
-                    solid
+                    summary={commandSummaries.help}
+                    tone={commandTones.help}
                   />
                 </CommandLink>
               </Squircle>

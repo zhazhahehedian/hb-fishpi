@@ -8,6 +8,7 @@
 import {
   type ClaimActivityInput,
   type ClaimResult,
+  FPC_SYSTEM_ID,
   formatSignedAmount,
   type LdcActivityInput,
   ldcTotalMinor,
@@ -31,6 +32,7 @@ import { databaseNow } from "../activities/lifecycle";
 import { type ActivityRow, findActivity } from "../activities/storage";
 import { refundStatement } from "../balance/hongbao";
 import type { ApiBindings } from "../env";
+import { wakeActivityPoints } from "../points/payments";
 import { attemptWriteStatements } from "../runtime/attempt-cooldown";
 import { allowsRealClaim, readPlatformControls } from "../runtime/controls";
 import {
@@ -300,6 +302,7 @@ export function ledgerHongbao(
   const unclaimed = remaining - pending;
   return {
     hongbao: {
+      ...(activity.pointsSystemId === FPC_SYSTEM_ID ? { id: activity.id } : {}),
       title: activity.title,
       total,
       count,
@@ -433,6 +436,11 @@ export async function settleEnded(env: ApiBindings, activityId: string) {
         ).statements,
       );
     await env.DB.batch(statements);
+    if (
+      activity.funding === "points" &&
+      page.results.some((person) => person.pending > 0)
+    )
+      await wakeActivityPoints(env, activityId).catch(() => {});
   }
   return !(await isSettling(env, activityId));
 }

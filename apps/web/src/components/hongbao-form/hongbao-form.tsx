@@ -1,4 +1,5 @@
 import {
+  FPC_SYSTEM_ID,
   formatUnitAmount,
   type JudgeParamProblem,
   type ManagedActivity,
@@ -22,11 +23,12 @@ import { useCurrentMerchant } from "../../lib/merchants";
 import { scrollBehavior } from "../../lib/motion";
 import { closeOverlay, openOverlay } from "../../lib/overlay";
 import { clockLabel } from "../../lib/roster-time";
-import type { SessionUser } from "../../lib/session";
+import { type SessionUser, useIdentity } from "../../lib/session";
 import { shownAmount } from "../../lib/units";
 import { LeaveGuard } from "../shell/leave-guard";
 import { useWindowInfo } from "../shell/window-info";
 import { Button } from "../ui/button";
+import { PacketArt } from "../ui/packet-art";
 import { Reveal, Swap } from "../ui/reveal";
 import { ActionBar, SaveButtons } from "./action-bar";
 import { CancelScheduleDialog } from "./cancel-schedule-dialog";
@@ -94,6 +96,14 @@ import { useParamsFill } from "./use-params-fill";
 import { useLinearSteps } from "./use-step-flow";
 import { useSubmit } from "./use-submit";
 
+const previewNotes: Record<RewardMode, string> = {
+  random: "每人随机领一份，看看谁的手气最好。",
+  timed_draw: "先报名，到了开奖时间再抽取幸运儿。",
+  fixed: "每人领到的金额都一样。",
+  custom: "每份金额由你来定，一行一份。",
+  code: "按判定器的规则参与和结算。",
+};
+
 const notice = {
   success: "text-success",
   warning: "text-warning",
@@ -148,6 +158,7 @@ export function HongbaoForm({
   copied?: boolean;
 }) {
   const router = useRouter();
+  const { fishpiCodeJudgeId } = useIdentity();
   const { roomy } = useWindowInfo();
   const editing = Boolean(activity);
   const draft = activity?.status === "draft";
@@ -167,9 +178,17 @@ export function HongbaoForm({
   // it comes back as unsaved changes over what is saved (sweep 2026-11-21).
   const [kept] = useState(() => takeKeptForm(user.id, activity));
   // What is saved: the form is dirty when it differs; a save moves it.
-  const [baseline, setBaseline] = useState<FormState>(() =>
-    activity ? formOf(activity) : (preset ?? emptyForm()),
-  );
+  const [baseline, setBaseline] = useState<FormState>(() => {
+    if (activity) return formOf(activity);
+    const start = preset ?? emptyForm();
+    if (!user.fishpiId) return start;
+    return {
+      ...start,
+      funding: "points",
+      pointsSystemId: FPC_SYSTEM_ID,
+      mode: start.mode === "timed_draw" ? "random" : start.mode,
+    };
+  });
   const [form, setForm] = useState(() => kept?.form ?? baseline);
   // As JSON.stringify would tell, without writing the 判定器's code and the
   // texts out on every render: only the parts a change replaced are looked
@@ -196,7 +215,7 @@ export function HongbaoForm({
     if (editing || copied || kept || fishDefault.current) return;
     if (!merchantLoaded || funding === undefined) return;
     fishDefault.current = true;
-    if (merchant || !fishReady || dirty) return;
+    if (merchant || !fishReady || dirty || user.fishpiId) return;
     const start = (current: FormState) => ({
       ...current,
       funding: "balance" as const,
@@ -211,6 +230,7 @@ export function HongbaoForm({
     merchant,
     funding,
     fishReady,
+    user.fishpiId,
     dirty,
   ]);
   const submit = useSubmit({
@@ -750,6 +770,7 @@ export function HongbaoForm({
             onPick={pickMode}
             locked={locked}
             codeOffer={codeOffer}
+            fishpiCodeJudgeId={fishpiCodeJudgeId}
           />
         );
       case "amount":
@@ -814,6 +835,9 @@ export function HongbaoForm({
               userId={user.id}
               borrow={borrow}
               start={start}
+              builtinJudgeId={
+                form.pointsSystemId === FPC_SYSTEM_ID ? fishpiCodeJudgeId : null
+              }
               hint={
                 startHint && !editing
                   ? hasParams
@@ -903,7 +927,9 @@ export function HongbaoForm({
       <Button
         type="submit"
         variant="primary"
+        className="min-w-24 text-[15px]"
         size={small ? "sm" : "md"}
+        radius={small ? 8 : 10}
         aria-disabled={checkingParams || undefined}
       >
         {checkingParams ? "正在检查参数…" : "下一步"}
@@ -915,7 +941,8 @@ export function HongbaoForm({
         scheduled={scheduleAt !== null}
         checking={checkingParams}
         onSave={save}
-        onSchedule={() => setScheduleOpen(true)}
+        payFirst={!!user.fishpiId}
+        onSchedule={user.fishpiId ? undefined : () => setScheduleOpen(true)}
         onUnschedule={() => setScheduleAt(null)}
         small={small}
       />
@@ -976,7 +1003,13 @@ export function HongbaoForm({
 
   return (
     <LockedBy.Provider value={scheduled ? "scheduled" : "opened"}>
-      <div ref={root} className="grid gap-5 [overflow-anchor:none]">
+      <div
+        ref={root}
+        className={cn(
+          "grid [overflow-anchor:none]",
+          editing ? "gap-5" : "send-workspace",
+        )}
+      >
         {announced && (
           <p key={announced.at} role="alert" className="sr-only">
             {announced.text}
@@ -992,11 +1025,31 @@ export function HongbaoForm({
           }
         />
         {!editing && (
-          <StepProgress
-            step={linear.current}
-            count={order.length}
-            title={stepTitle(order[linear.current - 1]?.id ?? "mode", form)}
-          />
+          <>
+            <aside className="send-preview" aria-label="红包预览">
+              <div className="send-preview-inner">
+                <PacketArt />
+                <div className="min-w-0">
+                  <div className="send-preview-label text-xs text-ink-3">
+                    红包预览
+                  </div>
+                  <div className="mt-1 line-clamp-2 text-xl font-semibold text-ink">
+                    {form.title.trim() || modeLabels[form.mode]}
+                  </div>
+                  <p className="mt-1 text-sm text-ink-2">
+                    {planned.total === null
+                      ? previewNotes[form.mode]
+                      : `${modeLabels[form.mode]} · ${shownAmount(planned.total, formUnit).text} ${formUnit.unit}`}
+                  </p>
+                </div>
+              </div>
+            </aside>
+            <StepProgress
+              step={linear.current}
+              count={order.length}
+              title={stepTitle(order[linear.current - 1]?.id ?? "mode", form)}
+            />
+          </>
         )}
         {/* Lasting, so each save result is said wherever it is shown. */}
         <p role="status" className="sr-only">
@@ -1004,7 +1057,7 @@ export function HongbaoForm({
         </p>
         <form
           noValidate
-          className="flex flex-col gap-5"
+          className="send-form flex flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault();
             if (!editing) void advance();
@@ -1202,7 +1255,7 @@ export function HongbaoForm({
           pageAutoOpenSuggested={declarations?.hongbao?.pageAutoOpen === true}
           covered={scheduleOpen}
           openAt={
-            opened
+            opened || user.fishpiId
               ? undefined
               : {
                   at: scheduledAt ?? scheduleAt,

@@ -13,6 +13,7 @@ import {
   boundedMeanLimits,
   type CreateActivityInput,
   DEFAULT_DURATION_MS,
+  FPC_SYSTEM_ID,
   formatAmount,
   formatSignedAmount,
   fundingOf,
@@ -50,6 +51,7 @@ import {
 import { createDb } from "../db/client";
 import { activities, users } from "../db/schema";
 import type { ApiBindings } from "../env";
+import { allowedFishpiCodeJudgeId } from "../fishpi/credit";
 import { passedCheck, requireCodeHongbao } from "../judge/check";
 import { migrateJudgesOf } from "../judge/judges";
 import { keyNamesOf, saveKeysStatement } from "../judge/keys";
@@ -78,6 +80,7 @@ import {
   sameJudge,
   saveJudgeStatements,
   sealSeedStatement,
+  textDigest,
 } from "../judge/storage";
 import { noticeOpened, noticeSquareOpened } from "../notices/events";
 import { fundsPausedOf } from "../payments/funds-stop";
@@ -411,6 +414,12 @@ async function openingBlockedReason(
   if (row.funding === "points") {
     if (timedDrawMoney(row) && env.LDC_TIMED_DRAW_ENABLED !== "true")
       return "TIMED_DRAW_NOT_ENABLED";
+    if (
+      row.pointsSystemId === FPC_SYSTEM_ID &&
+      row.participationMode === "code" &&
+      !(await builtinFishpiMineJudgeValid(env, row))
+    )
+      return "JUDGE_CHECK_REQUIRED";
     return (
       (await pointsBlockedReason(env, row)) ??
       (row.participationMode === "code"
@@ -804,10 +813,21 @@ export async function createActivity(
   // 每人上限 written into its money (docs/payout-cap-design.md §1), on a
   // copy: the request as sent is what its digest was taken of.
   input = { ...input, activity: withShareCap(input.activity) };
+  checkFishpiFunding(env, input.activity);
   const balance = fundingOf(input.activity) === "balance";
   const points = fundingOf(input.activity) === "points";
   if (input.activity.money.mode === "code")
     await requireCodeHongbao(env, authorId);
+  if (
+    points &&
+    input.activity.pointsSystemId === FPC_SYSTEM_ID &&
+    input.activity.money.mode === "code"
+  )
+    await assertBuiltinFishpiMineJudgeInput(
+      env,
+      input.activity.judge,
+      authorId,
+    );
   if (input.activity.pageUrl) await requirePageSwitch(env);
   if (balance) await requireBalanceFunding(env);
   const pointsSystem = points
@@ -909,6 +929,86 @@ export async function createActivity(
   return getManagedActivity(env, id, authorId);
 }
 
+function checkFishpiFunding(env: ApiBindings, input: LdcActivityInput) {
+  const isFpc =
+    input.funding === "points" && input.pointsSystemId === FPC_SYSTEM_ID;
+  if (env.AUTH_PROVIDER === "fishpi") {
+    if (!isFpc) invalidActivity("鱼排红包只支持 FPC");
+    if (input.scope)
+      invalidActivity("鱼排暂不支持按 LINUX DO 等级或用户名限制领取");
+    if (input.money.mode === "timed_draw")
+      invalidActivity("鱼排积分暂不支持限时开奖");
+  }
+  if (
+    isFpc &&
+    (input.money.mode === "code" || input.participationMode === "code")
+  ) {
+    const allowed = allowedFishpiCodeJudgeId(env);
+    if (!allowed) invalidActivity("当前环境未启用鱼排内置矿洞判定器");
+    if (input.judge?.judgeId !== allowed)
+      invalidActivity("鱼排 FPC 代码红包仅支持内置矿洞判定器");
+  }
+}
+
+async function assertBuiltinFishpiMineJudgeInput(
+  env: ApiBindings,
+  judge: LdcActivityInput["judge"],
+  authorId: string,
+) {
+  const allowed = allowedFishpiCodeJudgeId(env);
+  if (!allowed) invalidActivity("当前环境未启用鱼排内置矿洞判定器");
+  if (!judge || judge.judgeId !== allowed)
+    invalidActivity("鱼排 FPC 代码红包仅支持内置矿洞判定器");
+  const featured = await env.DB.prepare(
+    `SELECT j.author_id, f.n, v.fingerprint, v.tests_digest
+     FROM judge_features f
+     JOIN judges j ON j.id = f.judge_id
+     JOIN judge_versions v ON v.judge_id = f.judge_id AND v.n = f.n
+     WHERE f.judge_id = ?1 AND j.listed_at IS NOT NULL AND j.taken_down_at IS NULL
+       AND v.passed = 1 AND v.withdrawn_at IS NULL`,
+  )
+    .bind(allowed)
+    .first<{
+      author_id: string;
+      n: number;
+      fingerprint: string;
+      tests_digest: string;
+    }>();
+  if (!featured) invalidActivity("内置矿洞判定器尚未就绪");
+  if (judge.version !== undefined && judge.version !== featured.n)
+    invalidActivity("鱼排 FPC 代码红包必须使用内置矿洞判定器的当前精选版本");
+  if (featured.author_id === authorId) {
+    const [codeDigest, testsDigest] = await Promise.all([
+      textDigest(judge.code),
+      textDigest(judge.tests),
+    ]);
+    if (
+      codeDigest !== featured.fingerprint ||
+      testsDigest !== featured.tests_digest
+    )
+      invalidActivity("鱼排 FPC 代码红包不能修改内置矿洞判定器代码");
+  }
+}
+
+async function builtinFishpiMineJudgeValid(env: ApiBindings, row: ActivityRow) {
+  const allowed = allowedFishpiCodeJudgeId(env);
+  if (!allowed) return false;
+  return Boolean(
+    await env.DB.prepare(
+      `SELECT 1 FROM activity_code c
+       JOIN judge_features f ON f.judge_id = c.judge_id AND f.n = c.judge_version
+       JOIN judges j ON j.id = c.judge_id
+       JOIN judge_versions v ON v.judge_id = f.judge_id AND v.n = f.n
+       WHERE c.activity_id = ?1 AND c.judge_id = ?2
+         AND j.listed_at IS NOT NULL AND j.taken_down_at IS NULL
+         AND v.passed = 1 AND v.withdrawn_at IS NULL
+         AND c.fingerprint = v.fingerprint AND c.tests_digest = v.tests_digest`,
+    )
+      .bind(row.id, allowed)
+      .first(),
+  );
+}
+
 export async function updateActivity(
   env: ApiBindings,
   id: string,
@@ -917,6 +1017,15 @@ export async function updateActivity(
 ) {
   const row = await ownedActivity(env, id, authorId);
   if (row.version !== input.version) activityConflict();
+  checkFishpiFunding(env, input.activity);
+  if (
+    row.pointsSystemId === FPC_SYSTEM_ID &&
+    row.openedAt === null &&
+    (await env.DB.prepare("SELECT 1 FROM fishpi_orders WHERE activity_id=?")
+      .bind(row.id)
+      .first())
+  )
+    activityConflict("已下单的草稿不能修改，请在红包页继续或退款");
   // Timed to open, it changes as an opened one does (scheduled-opening §2).
   const fixed = row.openedAt !== null || row.scheduledOpenAt !== null;
   if (
@@ -990,6 +1099,17 @@ export async function updateActivity(
   const coded = input.activity.money.mode === "code";
   if (coded && row.participationMode !== "code")
     await requireCodeHongbao(env, authorId);
+  if (
+    row.openedAt === null &&
+    points &&
+    input.activity.pointsSystemId === FPC_SYSTEM_ID &&
+    coded
+  )
+    await assertBuiltinFishpiMineJudgeInput(
+      env,
+      input.activity.judge,
+      authorId,
+    );
   const merchant =
     balance || points || !input.activity.merchantId
       ? null
@@ -1272,6 +1392,14 @@ export async function openActivity(
 ) {
   const row = await ownedActivity(env, id, authorId);
   if (row.openedAt !== null) return managed(env, row);
+  if (env.AUTH_PROVIDER === "fishpi" && row.pointsSystemId !== FPC_SYSTEM_ID)
+    invalidActivity("鱼排红包只支持 FPC");
+  if (
+    row.pointsSystemId === FPC_SYSTEM_ID &&
+    row.participationMode === "code" &&
+    !(await builtinFishpiMineJudgeValid(env, row))
+  )
+    invalidActivity("鱼排 FPC 代码红包仅支持内置矿洞判定器");
   if (timedDrawMoney(row) && env.LDC_TIMED_DRAW_ENABLED !== "true")
     throw new ActivityError(
       409,
@@ -1610,7 +1738,7 @@ export async function openActivity(
         OR (funding='balance' AND EXISTS(SELECT 1 FROM balance_settings WHERE id='global' AND hongbao_enabled=1))
         OR (funding='points' AND EXISTS(SELECT 1 FROM points_settings WHERE id='global' AND enabled=1)
           AND EXISTS(SELECT 1 FROM points_systems ps WHERE ps.id=activities.points_system_id AND ps.status='online')
-          AND EXISTS(SELECT 1 FROM points_keys k WHERE k.system_id=activities.points_system_id AND k.author_id=activities.author_id AND k.removed_at IS NULL)))
+          AND (activities.points_system_id='${FPC_SYSTEM_ID}' OR EXISTS(SELECT 1 FROM points_keys k WHERE k.system_id=activities.points_system_id AND k.author_id=activities.author_id AND k.removed_at IS NULL))))
       AND EXISTS(SELECT 1 FROM users WHERE id=activities.author_id AND active=1)
       AND ${CODE_OPENING_ALLOWED}
       AND (payment_mode IS NOT 'real' OR funding='points' OR ?=1 OR (

@@ -232,7 +232,7 @@ test.describe("兑奖", () => {
     await expect(
       page.getByText("口令 共享口令2026 匹配到 2 个红包"),
     ).toBeVisible();
-    await expect(page).toHaveTitle("选择红包 · lafish的红包站");
+    await expect(page).toHaveTitle("选择红包 · 鱼排红包");
     await page.getByRole("button", { name: /共享口令乙/ }).click();
     await expectPath(page, `/🧧/${encodeActivityEmoji(second)}`);
   });

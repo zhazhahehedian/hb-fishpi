@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { assertion } from "../e2e/full-app/fishpi.mjs";
 import { profiles } from "../e2e/full-app/upstream.mjs";
 
 export const localExperienceDefaults = {
@@ -61,6 +62,9 @@ export function rewriteOAuthAuthorizeLocation(location, publicOrigin) {
   } catch {
     return null;
   }
+  if (url.origin === "https://fishpi.cn" && url.pathname === "/openid/login")
+    return new URL(`/__local/full-app/oauth/fishpi${url.search}`, publicOrigin)
+      .href;
   if (url.hostname !== connect.host || url.pathname !== connect.authorizePath)
     return null;
   const target = new URL(
@@ -74,10 +78,26 @@ export function createLocalExperienceHome(publicOrigin) {
   const accountRows = localRoleOptions()
     .map(({ role, name, username }) => {
       const href = `/__local/full-app/login?role=${encodeURIComponent(role)}&returnTo=%2F`;
-      return `<li><a href="${href}">${escapeHtml(`${name} @${username}`)}</a></li>`;
+      return `<li><a href="${href}">${escapeHtml(name)}<small>@${escapeHtml(username)}</small></a></li>`;
     })
     .join("\n");
-  return `<!doctype html><meta charset="utf-8"><title>lafish的红包站 本地体验</title><style>body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#111;color:#eee;margin:32px;line-height:1.6}a{color:#ff7a6e}code{background:#222;padding:2px 6px;border-radius:6px}</style><h1>lafish的红包站 本地体验</h1><p>应用入口：<a href="${publicOrigin}/">${publicOrigin}/</a></p><p>选择身份会先进入真实 <code>/api/auth/login</code>，再由本地 OAuth bridge 返回真实 callback 创建会话。</p><ul>${accountRows}</ul>`;
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>鱼排红包 · 本地体验</title>
+  <style>
+    body{margin:0;min-height:100dvh;display:grid;place-items:center;font:16px/1.55 system-ui,sans-serif;color:#142f44;
+      background:radial-gradient(ellipse at top right,#ffd3bf,transparent 52%),linear-gradient(140deg,#b0eff9,#80bce8)}
+    main{margin:16px;padding:clamp(20px,4vw,44px);border:1px solid #fff9;border-radius:32px;background:#ffffffa6;box-shadow:0 20px 60px #01446b22}
+    h1{font-size:1.65rem;margin:0}p{margin:6px 0;font-size:.925rem}
+    ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;padding:0;list-style:none;margin:24px 0}
+    li a{display:block;text-decoration:none;color:inherit;font-weight:600;background:#ffffffb8;border-radius:16px;padding:12px 18px}
+    li a:is(:hover,:focus-visible){background:white;box-shadow:0 4px 16px #12507c1a}
+    small{display:block;font-weight:400;color:#486479}footer a{color:#085b94}
+  </style>
+  <main><h1>鱼排红包 · 本地体验</h1>
+  <p>选一个模拟账号进入。登录和付款均在本机模拟，不会收发真实积分。</p>
+  <p>要同时体验发包和领取，请分别在普通窗口和隐私窗口选择账号。</p>
+  <ul>${accountRows}</ul><footer><a href="${publicOrigin}/">直接进入首页</a></footer></main></html>`;
 }
 
 export function createLocalLoginResponse(
@@ -108,6 +128,8 @@ export function createLocalOAuthAuthorizeResponse(
 ) {
   const parsed = new URL(url, publicOrigin);
   const role = normalizeRole(selectedLocalRole(cookieHeader));
+  if (parsed.pathname === "/__local/full-app/oauth/fishpi")
+    return assertion(parsed, publicOrigin, role);
   const state = parsed.searchParams.get("state") ?? "";
   const redirectUri = parsed.searchParams.get("redirect_uri") ?? "";
   if (

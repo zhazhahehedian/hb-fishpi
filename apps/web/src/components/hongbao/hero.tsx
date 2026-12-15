@@ -1,4 +1,4 @@
-import { pointsPrivacyLine } from "@hb/contracts";
+import { FPC_SYSTEM_ID, pointsPrivacyLine } from "@hb/contracts";
 import { Bell, BellRing } from "lucide-react";
 import { AnimatePresence, motion, type Transition } from "motion/react";
 import {
@@ -61,7 +61,7 @@ export function hongbaoSizes({ width, height, compact }: WindowInfo) {
   const seal = clamp(76, width * 0.2, 112);
   const curve = clamp(36, height * 0.06, 64);
   // A tall window gets a tall big cover; a phone a little less, or the head
-  // floats in empty red. Content can make it taller, up to the window.
+  // floats in empty red. Leave room for the overhanging seal when notes wrap.
   const cover = clamp(432, height * (compact ? 0.6 : 0.68), 736);
   return { seal, curve, cover, reserve: COVER_RESERVE };
 }
@@ -176,7 +176,9 @@ function ActionHint({
           name when they take part, said before they do. */}
       {activity.points && !activity.draft && phase === "closed" && (
         <p className="text-xs text-ink-3">
-          {pointsPrivacyLine(activity.points.host)}
+          {activity.points.id === FPC_SYSTEM_ID
+            ? "参与免费，奖励发到你的模拟鱼排账号。"
+            : pointsPrivacyLine(activity.points.host)}
         </p>
       )}
       {/* 排队 (docs/claim-capacity-design.md §3 第 1 期): their claim waits
@@ -413,7 +415,7 @@ export function HongbaoHero({
             className={cn(
               "relative flex flex-col items-center",
               state === "big"
-                ? "max-h-[max(100cqh,var(--hb-cover-least,0px))] min-h-(--hb-cover) gap-6 pt-[calc(var(--bar-h)+1rem)] pb-[calc(var(--seal)/2+1rem)]"
+                ? "max-h-[max(calc(100cqh-var(--seal)/2-0.75rem),var(--hb-cover-least,0px))] min-h-(--hb-cover) gap-6 pt-[calc(var(--bar-h)+1rem)] pb-[calc(var(--seal)/2+1rem)]"
                 : "gap-3 pt-[calc(var(--bar-h)+0.875rem)] pb-[calc(var(--hb-curve)*0.55+0.75rem)]",
             )}
           >

@@ -31,10 +31,10 @@ export function roleOf(user: SessionUser | null): Role {
 }
 
 /** What an account has been let into beyond its role (🐟额's allowlist). */
-export type CommandFeatures = { balance?: boolean };
+export type CommandFeatures = { balance?: boolean; fishpi?: boolean };
 
 export function featuresOf(user: SessionUser | null): CommandFeatures {
-  return { balance: user?.balance === true };
+  return { balance: user?.balance === true, fishpi: !!user?.fishpiId };
 }
 
 export type CommandPath =
@@ -441,6 +441,18 @@ export function isVisible(
   role: Role,
   features: CommandFeatures = {},
 ) {
+  if (
+    features.fishpi &&
+    [
+      "balance",
+      "merchant",
+      "tips",
+      "notifications",
+      "points",
+      "payments",
+    ].includes(command.id)
+  )
+    return false;
   if (command.feature && !features[command.feature]) return false;
   return command.visibleTo?.(role) ?? true;
 }

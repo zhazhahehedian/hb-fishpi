@@ -1,12 +1,12 @@
-import { normalizePageUrl } from "@hb/contracts";
-import { DoorOpen, KeyRound, Plus } from "lucide-react";
+import { FPC_SYSTEM_ID, normalizePageUrl } from "@hb/contracts";
+import { Check, DoorOpen, KeyRound, Plus } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { ChoiceCards, Field, TextInput } from "../ui/field";
+import { IconTile, type IconTone } from "../ui/icon-tile";
 import { Reveal } from "../ui/reveal";
-import { radius, Squircle } from "../ui/squircle";
 import {
   AmountFields,
   algorithmLabels,
@@ -32,12 +32,19 @@ import type { SettingsGroup } from "./steps";
 
 type OpenSheet = (group: SettingsGroup) => void;
 
+const modeTones = {
+  random: "coral",
+  timed_draw: "amber",
+  fixed: "mint",
+  custom: "blue",
+  code: "indigo",
+} satisfies Record<RewardMode, IconTone>;
+
 function ModeCard({
   option,
   selected,
   onPick,
   disabled,
-  stacked = false,
   checking = false,
   note,
 }: {
@@ -45,8 +52,6 @@ function ModeCard({
   selected: boolean;
   onPick: () => void;
   disabled: boolean;
-  /** Its words under its icon, where the two groups sit side by side. */
-  stacked?: boolean;
   /** Whether it can be sent is being read: grey, the sheen across it. */
   checking?: boolean;
   /** Why it cannot be picked now, in place of its line. */
@@ -54,45 +59,37 @@ function ModeCard({
 }) {
   const Icon = option.icon;
   return (
-    <Squircle radius={radius.card}>
-      <button
-        type="button"
-        aria-pressed={selected}
-        aria-busy={checking || undefined}
-        disabled={disabled && !selected}
-        onClick={onPick}
-        className={cn(
-          "choice flex h-full items-center gap-2.5 p-3 text-left",
-          option.code && "choice-settle",
-          checking && "loading-sheen",
-          stacked &&
-            "@min-[34rem]/modes:flex-col @min-[34rem]/modes:items-start @min-[34rem]/modes:justify-center @min-[34rem]/modes:gap-3 @min-[34rem]/modes:p-4",
-        )}
-      >
-        <Squircle radius={10}>
-          <span
-            className={cn(
-              "choice-icon grid size-8 shrink-0 place-items-center",
-              // 代码判定: black lacquer and gold (05 §14), picked or not.
-              option.value === "code"
-                ? "hb-lacquer-chip"
-                : cn("bg-fill-2 text-ink-2", selected && "bg-accent-soft"),
-            )}
-          >
-            <Icon className="size-[18px]" aria-hidden="true" />
-          </span>
-        </Squircle>
-        <span className="grid min-w-0 gap-0.5">
-          <span className="text-base font-semibold text-ink">
-            {option.title}
-          </span>
-          <span className="text-sm text-balance text-ink-3">
-            {note ?? option.description}
-          </span>
-          {checking && <span className="sr-only">正在确认能不能发</span>}
+    <button
+      type="button"
+      aria-pressed={selected}
+      aria-busy={checking || undefined}
+      disabled={disabled && !selected}
+      onClick={onPick}
+      className={cn(
+        "mode-option relative flex min-w-0 items-center gap-3 pr-10 pl-3 text-left",
+        option.code && "choice-settle",
+        checking && "loading-sheen",
+      )}
+    >
+      <IconTile compact tone={modeTones[option.value]} icon={Icon} />
+      {selected && (
+        <span
+          className="mode-check absolute right-3 grid size-[18px] place-items-center rounded-full"
+          aria-hidden="true"
+        >
+          <Check className="size-3" strokeWidth={3.25} />
         </span>
-      </button>
-    </Squircle>
+      )}
+      <span className="grid min-w-0 gap-0.5">
+        <span className="text-[15px] font-semibold text-ink">
+          {option.title}
+        </span>
+        <span className="text-xs text-balance text-ink-2">
+          {note ?? option.description}
+        </span>
+        {checking && <span className="sr-only">正在确认能不能发</span>}
+      </span>
+    </button>
   );
 }
 
@@ -103,22 +100,22 @@ function ModeCard({
 export type CodeOffer = "checking" | "open" | "closed" | "unknown";
 
 /**
- * ① 玩法 (07 §5, 2026-10-28): 经典玩法 two by two; 代码判定 apart as 进阶玩法,
- * always in its place (2026-10-29), clickable once it can be sent. Side by side, two to
- * one, where they fit, 代码判定 standing as tall as the two rows; one above
- * the other where they do not.
+ * Two groups of settings rows. Keep the code row in place while its offer loads.
  */
 export function ModeStep({
   form,
   onPick,
   locked,
   codeOffer,
+  fishpiCodeJudgeId,
 }: {
   form: FormState;
   onPick: (mode: RewardMode) => void;
   locked: boolean;
   /** Whether 代码判定红包 can be sent now (its switch). */
   codeOffer: CodeOffer;
+  /** Built-in Mine judge ID when FPC code-judge mode is restricted to it. */
+  fishpiCodeJudgeId?: string | null;
 }) {
   const classicId = useId();
   const advancedId = useId();
@@ -131,12 +128,16 @@ export function ModeStep({
       onPick={() => onPick(option.value)}
     />
   );
-  const classic = modeOptions.filter((option) => !option.code);
+  const classic = modeOptions.filter(
+    (option) =>
+      !option.code &&
+      (form.pointsSystemId !== FPC_SYSTEM_ID || option.value !== "timed_draw"),
+  );
   const advanced = modeOptions.filter((option) => option.code);
   return (
     <div className="flex flex-col gap-2.5">
-      <fieldset aria-label="玩法" className="@container/modes min-w-0">
-        <div className="grid @min-[34rem]/modes:grid-cols-[2fr_auto_1fr] @min-[34rem]/modes:gap-x-3">
+      <fieldset aria-label="玩法" className="min-w-0">
+        <div className="grid gap-4">
           <fieldset
             aria-labelledby={classicId}
             className="flex min-w-0 flex-col gap-2.5"
@@ -144,42 +145,50 @@ export function ModeStep({
             <p id={classicId} className="px-1 text-xs text-ink-3">
               经典玩法
             </p>
-            <div className="grid gap-2.5 @min-[22rem]/modes:grid-cols-2">
+            <div className="mode-list">
               {classic.map((option) => card(option))}
             </div>
           </fieldset>
-          <span
-            aria-hidden="true"
-            className="hidden w-px bg-line @min-[34rem]/modes:mt-10 @min-[34rem]/modes:mb-4 @min-[34rem]/modes:block"
-          />
           <fieldset
             aria-labelledby={advancedId}
-            className="mt-5 flex min-w-0 flex-col gap-2.5 @min-[34rem]/modes:mt-0"
+            className="flex min-w-0 flex-col gap-2.5"
           >
             <p id={advancedId} className="px-1 text-xs text-ink-3">
               进阶玩法
             </p>
             {/* Always in its place: grey while its switch is read, then
                 clickable, or grey with why (07 §5, 2026-10-29). */}
-            <div className="grid flex-1">
-              {advanced.map((option) => (
-                <ModeCard
-                  key={option.value}
-                  option={option}
-                  selected={form.mode === option.value}
-                  disabled={locked || codeOffer !== "open"}
-                  checking={codeOffer === "checking"}
-                  note={
-                    codeOffer === "closed"
-                      ? "暂时关闭"
-                      : codeOffer === "unknown"
-                        ? "没有确认到能不能发，刷新再试"
-                        : undefined
-                  }
-                  onPick={() => onPick(option.value)}
-                  stacked
-                />
-              ))}
+            <div className="mode-list">
+              {advanced.map((option) => {
+                const isFpc = form.pointsSystemId === FPC_SYSTEM_ID;
+                const displayOption = isFpc
+                  ? {
+                      ...option,
+                      title: "矿洞夺宝",
+                      description: "同一张地图一起挖矿，每人至多领取一次。",
+                    }
+                  : option;
+                const fpcMissing = isFpc && !fishpiCodeJudgeId;
+                return (
+                  <ModeCard
+                    key={option.value}
+                    option={displayOption}
+                    selected={form.mode === option.value}
+                    disabled={locked || codeOffer !== "open" || fpcMissing}
+                    checking={codeOffer === "checking"}
+                    note={
+                      fpcMissing
+                        ? "当前环境未启用内置矿洞判定器"
+                        : codeOffer === "closed"
+                          ? "暂时关闭"
+                          : codeOffer === "unknown"
+                            ? "没有确认到能不能发，刷新再试"
+                            : undefined
+                    }
+                    onPick={() => onPick(option.value)}
+                  />
+                );
+              })}
             </div>
           </fieldset>
         </div>

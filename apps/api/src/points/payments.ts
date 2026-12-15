@@ -5,12 +5,14 @@
 // call. Only a send that got no answer is tried again, at most three times
 // (1, 5, 30 minutes), each time asking first whether the order is there.
 import {
+  FPC_SYSTEM_ID,
   PAYMENT_RESEND_WINDOW_MS,
   type PaymentView,
   POINTS_LIMITS,
 } from "@hb/contracts";
 import { ActivityError } from "../activities/errors";
 import type { ApiBindings } from "../env";
+import { issue } from "../fishpi/credit";
 import { noticePointsEnded } from "../notices/events";
 import { activityObject } from "../runtime/objects";
 import { issuerQuery, issuerTransfer, pointsTradeNo } from "./issuer";
@@ -283,6 +285,8 @@ async function attempt(
       end_reason: string | null;
       points_stop_reason: string | null;
     }>();
+  if (row.system_id === FPC_SYSTEM_ID && row.query_first)
+    return issue(env, row);
   // Stopped by an earlier 额度不够 or 密钥无效, or the key gone: not sent.
   if (activity?.points_stop_reason)
     return { status: "failed", reason: "stopped" };
@@ -297,6 +301,7 @@ async function attempt(
         : POINTS_LIMITS.breakerPauseMs;
     return { status: "later", delayMs: Math.max(30_000, until) };
   }
+  if (row.system_id === FPC_SYSTEM_ID) return issue(env, row);
   const key = await readKey(env, row.system_id, row.author_id);
   if (!key) return { status: "failed", reason: "key_removed" };
   const secret = await keySecret(env, key);

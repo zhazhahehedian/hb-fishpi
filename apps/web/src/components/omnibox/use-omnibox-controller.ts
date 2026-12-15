@@ -2,6 +2,7 @@ import {
   type ActivityPasswords,
   type ClaimActivityInput,
   type ClaimResult,
+  FPC_SYSTEM_ID,
   judgeAnswerSchema,
   type MyJudgment,
   type PageIdentity,
@@ -967,6 +968,11 @@ export function useOmniboxController() {
         activityKeys.public(activityId, account.id),
       )?.activity;
       if (activity?.participationMode !== "code") return notJudged("not_code");
+      if (
+        activity.points?.id === FPC_SYSTEM_ID &&
+        ownOf(activityId, account.id)
+      )
+        return notJudged("error", { message: "发起人不能领取自己的鱼排红包" });
       const checked = judgeAnswerSchema.safeParse(typed);
       if (!checked.success)
         return notJudged("invalid_input", {

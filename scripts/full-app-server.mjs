@@ -1,14 +1,22 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { createRequire } from "node:module";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { readD1Migrations } from "@cloudflare/vitest-plugin";
+import {
+  fishpiSandboxBindings,
+  fishpiUpstream,
+  mockCreditSchema,
+  seedFishpi,
+  seedLocalMineJudge,
+} from "../e2e/full-app/fishpi.mjs";
 import { createTestUpstream } from "../e2e/full-app/upstream.mjs";
 import {
   createLocalAvatarResponse,
@@ -39,8 +47,31 @@ const controlPort = localExperience.enabled
   ? localExperience.controlPort
   : 4194;
 // Cap (docs/cap-design.md), on its own origin as in production.
-const capPort = localExperience.enabled ? 4187 : 4188;
-const localStateRoot = join(root, ".wrangler", "full-app-local-experience");
+const fishpi = localExperience.enabled && process.env.HB_FISHPI === "1";
+const acceptance = fishpi && process.env.HB_FISHPI_TEST === "1";
+const capPort = process.env.HB_FULL_APP_CAP_PORT
+  ? Number(process.env.HB_FULL_APP_CAP_PORT)
+  : fishpi
+    ? acceptance
+      ? 4228
+      : 4218
+    : localExperience.enabled
+      ? 4187
+      : 4188;
+const fishpiBindings = fishpi ? fishpiSandboxBindings() : {};
+const kddbRoot = process.env.HB_KDDB_ROOT || resolve(root, "../kddb-fishpi");
+if (fishpi && !existsSync(join(kddbRoot, "judge.js"))) {
+  delete fishpiBindings.FISHPI_CODE_JUDGE_ID;
+}
+const localStateRoot = join(
+  root,
+  ".wrangler",
+  fishpi
+    ? localExperience.publicPort === 4215
+      ? "fishpi-local"
+      : `fishpi-local-${localExperience.publicPort}`
+    : "full-app-local-experience",
+);
 const wranglerRequire = createRequire(
   await realpath(join(root, "node_modules/wrangler/package.json")),
 );
@@ -144,7 +175,8 @@ async function main() {
   );
   const capSites = /"CAP_SITES": ("(?:[^"\\]|\\.)*")/.exec(capConfig)?.[1];
   if (!capSites) throw new Error("CAP_SITES_NOT_FOUND");
-  if (localExperience.enabled) await mkdir(localStateRoot, { recursive: true });
+  if (localExperience.enabled && !acceptance)
+    await mkdir(localStateRoot, { recursive: true });
   const upstream = createTestUpstream(Response, origin, {
     // 三方积分: HB_FULL_APP_POINTS_ISSUER=http://127.0.0.1:8790 lets the
     // issuer at https://stars.points.test/hb be the local demo issuer
@@ -157,6 +189,9 @@ async function main() {
         ? (role) => localAvatarUrl(origin, role)
         : undefined,
   });
+  const transport = fishpi
+    ? fishpiUpstream(Response, () => database, origin, acceptance)
+    : upstream.fetch;
   // All runtime bindings are supplied here; existing secrets/resources are never read.
   runtime = new Miniflare(
     convertV4MiniflareOptions({
@@ -164,12 +199,14 @@ async function main() {
       host: "127.0.0.1",
       port: appPort,
       logRequests: false,
-      resourcePersistencePath: localExperience.enabled
-        ? join(localStateRoot, "state")
-        : join(temporary, "state"),
-      resourceTmpPath: localExperience.enabled
-        ? join(localStateRoot, "runtime")
-        : join(temporary, "runtime"),
+      resourcePersistencePath:
+        localExperience.enabled && !acceptance
+          ? join(localStateRoot, "state")
+          : join(temporary, "state"),
+      resourceTmpPath:
+        localExperience.enabled && !acceptance
+          ? join(localStateRoot, "runtime")
+          : join(temporary, "runtime"),
       workers: [
         {
           name: "hb-full-app-web",
@@ -178,7 +215,7 @@ async function main() {
           compatibilityDate: "2026-10-03",
           compatibilityFlags: ["nodejs_compat"],
           serviceBindings: { API: "hb-full-app-api" },
-          outboundService: upstream.fetch,
+          outboundService: transport,
           assets: {
             directory: join(temporary, "client"),
             binding: "ASSETS",
@@ -199,8 +236,9 @@ async function main() {
           compatibilityDate: "2026-10-03",
           bindings: {
             APP_ORIGIN: origin,
+            ...fishpiBindings,
             APP_ENV: "production",
-            LDC_NETWORK_MODE: "live",
+            LDC_NETWORK_MODE: fishpi ? "disabled" : "live",
             LDC_ACCEPTANCE_ID: "",
             LDC_STOP_NEW_OPENINGS: "false",
             LDC_STOP_NEW_CLAIMS: "false",
@@ -213,7 +251,7 @@ async function main() {
             }),
             ENCRYPTION_KEY_VERSION: "full_app",
             PASSWORD_DIGEST_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            ADMIN_LINUX_DO_IDS: "730001",
+            ADMIN_LINUX_DO_IDS: fishpi ? "" : "730001",
             // Cloudflare's always-pass test key; Siteverify is the upstream mock.
             TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
             TURNSTILE_SECRET_KEY: "",
@@ -255,7 +293,7 @@ async function main() {
               maxRetries: 2,
             },
           },
-          outboundService: upstream.fetch,
+          outboundService: transport,
         },
         {
           name: "hb-full-app-cap",
@@ -287,7 +325,23 @@ async function main() {
     webWorker = await runtime.getWorker("hb-full-app-web");
   const database = await runtime.getD1Database("DB", "hb-full-app-api");
   const migrations = await readD1Migrations(join(root, "apps/api/migrations"));
-  await applyLocalMigrations(database, migrations);
+  await applyLocalMigrations(
+    database,
+    migrations,
+    fishpi ? mockCreditSchema : undefined,
+  );
+  if (fishpi) {
+    await seedFishpi(database);
+    const apiWorker = await runtime.getWorker("hb-full-app-api");
+    const seeded = await seedLocalMineJudge({
+      db: database,
+      apiWorker,
+      origin,
+      kddbRoot,
+    });
+    if (!seeded && process.env.HB_KDDB_REQUIRED === "1")
+      throw new Error(`KDDB_JUDGE_NOT_FOUND: ${kddbRoot}`);
+  }
   await database
     .prepare(
       "UPDATE platform_controls SET version=version+1,allow_real_open=1,allow_real_claim=1,allow_real_send=1,updated_at=? WHERE id='global'",
@@ -388,7 +442,17 @@ async function main() {
     }
     try {
       let body;
-      if (request.url === "/ready") body = { ready: true, origin };
+      if (request.url === "/ready")
+        body = {
+          ready: true,
+          origin,
+          ...(fishpi
+            ? {
+                mineJudgeId: fishpiBindings.FISHPI_CODE_JUDGE_ID ?? null,
+                gameUrl: fishpiBindings.FISHPI_LOCAL_GAME_URL,
+              }
+            : {}),
+        };
       // A test confirms a 🐟额 转入 at the simulated cashier.
       else if (upstreamPay) {
         const orderNo = new URL(
@@ -398,6 +462,14 @@ async function main() {
         body = { returnUrl: orderNo ? upstream.pay(orderNo) : null };
       } else if (request.url === "/state") {
         body = {
+          ...(fishpi
+            ? {
+                credit: await rows("SELECT * FROM mock_credit"),
+                payouts: await rows(
+                  "SELECT status,attempts,amount_minor,recipient_external_id FROM points_payments",
+                ),
+              }
+            : {}),
           migrations: migrations.length,
           users: await rows(
             "SELECT id,external_id,username,provider,avatar_url,email_ciphertext IS NOT NULL AS has_email_ciphertext,email_ciphertext LIKE '%@%' AS email_ciphertext_contains_plaintext FROM users ORDER BY external_id",

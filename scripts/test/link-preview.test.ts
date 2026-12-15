@@ -94,7 +94,7 @@ const enc = (path: string) =>
 describe("link previews", () => {
   it("writes a help page's own lines, and the site's address and picture", async () => {
     const page = await visit("/help/claim");
-    expect(page.title).toBe("领红包 · lafish的红包站");
+    expect(page.title).toBe("领红包 · 鱼排红包");
     expect(page.meta("og:title")).toBe("领红包 · 帮助中心");
     expect(page.meta("og:description")).toBe("口令、领不到、什么时候到账。");
     expect(page.meta("og:url")).toBe(`${ORIGIN}/help/claim`);
@@ -116,7 +116,7 @@ describe("link previews", () => {
     expect(asked.meta("og:description")).toBe("领红包 · 帮助中心");
     expect(asked.meta("og:url")).toBe(`${ORIGIN}/help/claim?q=no-credit`);
     // The tab as the page itself sets it.
-    expect(asked.title).toBe("领红包 · lafish的红包站");
+    expect(asked.title).toBe("领红包 · 鱼排红包");
     // No such question there, or another page's: the page's own lines.
     for (const path of ["/help/claim?q=nothing", "/help/send?q=no-credit"]) {
       const page = await visit(path);
@@ -140,7 +140,7 @@ describe("link previews", () => {
     expect(page.apiCalls).toEqual([enc(`/api/site/preview/activity/${code}`)]);
     expect(page.meta("og:title")).toBe(words.title);
     expect(page.meta("description")).toBe(words.description);
-    expect(page.title).toBe("周末红包 · lafish的红包站");
+    expect(page.title).toBe("周末红包 · 鱼排红包");
     const draw = await visit(enc(`/🧧/${code}/🎲`));
     expect(draw.apiCalls).toEqual([enc(`/api/site/preview/draw/${code}`)]);
   });
@@ -159,8 +159,8 @@ describe("link previews", () => {
     ]) {
       const page = await visit(enc("/☕/ABCD1234"), { api });
       expect(page.response.status).toBe(200);
-      expect(page.meta("og:title")).toBe("lafish的红包站");
-      expect(page.title).toBe("lafish的红包站");
+      expect(page.meta("og:title")).toBe("鱼排红包");
+      expect(page.title).toBe("鱼排红包");
     }
   }, 10_000);
 

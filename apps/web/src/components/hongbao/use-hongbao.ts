@@ -1,5 +1,5 @@
 import type { MyStanding } from "@hb/contracts";
-import { publicScopeAllows } from "@hb/contracts";
+import { FPC_SYSTEM_ID, publicScopeAllows } from "@hb/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -34,6 +34,7 @@ import {
   useOmniboxMode,
 } from "../omnibox/state";
 import { useOmniboxController } from "../omnibox/use-omnibox-controller";
+import { useAttachedPageOpener } from "../shell/attached-page-state";
 import { useDrawStep } from "./clock";
 import { sealOf, useDrawMoments } from "./seal-state";
 
@@ -209,6 +210,16 @@ export function useHongbao(data: HongbaoData) {
     else if (humanCheckAhead) loadTurnstile().catch(() => {});
   }, [humanCheckAhead]);
 
+  const attached = useAttachedPageOpener();
+  const playMine =
+    code &&
+    activity.points?.id === FPC_SYSTEM_ID &&
+    attached.available &&
+    !gate &&
+    !retry &&
+    !author &&
+    phase === "closed" &&
+    sealState === "idle";
   const press = () => {
     if (phase !== "closed" || spinning || draft || paused) return;
     if (gate) {
@@ -233,6 +244,11 @@ export function useHongbao(data: HongbaoData) {
       void controller
         .redeemIn(activity.id, pendingRetry.password || null, { code })
         .finally(() => setClaiming(false));
+      return;
+    }
+    if (playMine) {
+      haptic("light");
+      attached.open();
       return;
     }
     if (activity.participation === "password" || code) {
@@ -310,8 +326,8 @@ export function useHongbao(data: HongbaoData) {
     isDraw,
     glyph,
     sealState,
-    sealLabel,
-    hint,
+    sealLabel: playMine ? "打开矿洞夺宝" : sealLabel,
+    hint: playMine ? "在矿洞里挖宝，点「见好就收」领取" : hint,
     /** Past its deadline, its result to come: shown as running, not over. */
     drawing,
     /** A v2 draw being drawn: where it is at, for the hint and the ticket. */

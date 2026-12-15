@@ -2,10 +2,30 @@
 // while its switch is on (since 2026-10-30, the user: “完全放开”; it was
 // 🐟额 PLUS's), the 红包 page's read of it (none while the switch is off),
 // the 站长's 停用 of one, and whether a page lets this site show it at all.
-import type { AttachedPageCheck, PublicActivity } from "@hb/contracts";
+import {
+  type AttachedPageCheck,
+  attachedPageOf,
+  type PublicActivity,
+} from "@hb/contracts";
 import { readBalanceSettings } from "../balance/settings";
 import type { ApiBindings } from "../env";
+import { sandbox } from "../fishpi/credit";
 import { ActivityError } from "./errors";
+
+const LOCAL_LOOPBACK_PAGE = /^http:\/\/127\.0\.0\.1:\d+\/[A-Za-z0-9/_-]*$/;
+
+/**
+ * Local FishPi sandbox only: maps a single configured HTTPS game URL alias to
+ * the loopback game server without relaxing production URL validation.
+ */
+export function resolveAttachedPageUrl(env: ApiBindings, url: string) {
+  if (!sandbox(env)) return url;
+  const alias = env.FISHPI_LOCAL_GAME_ALIAS?.trim();
+  const target = env.FISHPI_LOCAL_GAME_URL?.trim();
+  if (!alias || !target || url !== alias || !LOCAL_LOOPBACK_PAGE.test(target))
+    return url;
+  return target;
+}
 
 /** 附带网页's switch (网站管理 · 🐟额设置). */
 export async function attachedPagesOn(env: ApiBindings) {
@@ -34,10 +54,17 @@ export async function withPageSwitch<T extends Pick<PublicActivity, "page">>(
   env: ApiBindings,
   activity: T,
 ): Promise<T> {
-  if (!activity.page || (await readBalanceSettings(env)).pageEnabled)
-    return activity;
-  const { page: _page, ...rest } = activity;
-  return rest as T;
+  if (!activity.page) return activity;
+  if (!(await readBalanceSettings(env)).pageEnabled) {
+    const { page: _page, ...rest } = activity;
+    return rest as T;
+  }
+  const resolved = resolveAttachedPageUrl(env, activity.page.url);
+  if (resolved === activity.page.url) return activity;
+  return {
+    ...activity,
+    page: attachedPageOf(resolved, activity.page.autoOpen === true),
+  };
 }
 
 /**
@@ -126,7 +153,7 @@ export async function checkAttachedPage(
   url: string,
 ): Promise<AttachedPageCheck> {
   try {
-    const response = await fetch(url, {
+    const response = await fetch(resolveAttachedPageUrl(env, url), {
       redirect: "follow",
       headers: {
         accept: "text/html",

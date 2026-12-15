@@ -37,6 +37,7 @@ import {
   readingFromJudge,
   submissionForJudge,
 } from "../points/judge";
+import { wakeActivityPoints } from "../points/payments";
 import { assertAttemptAllowed } from "../runtime/attempt-cooldown";
 import {
   FAILURES_TO_PAUSE,
@@ -578,6 +579,15 @@ export async function judgeBatch(
     }
   }
   await flush();
+  if (
+    activity.funding === "points" &&
+    written.some((judged) =>
+      judged.parts.settled.some(
+        (person) => person.userId !== judged.userId && person.amount > 0,
+      ),
+    )
+  )
+    await wakeActivityPoints(env, activityId).catch(() => {});
 
   // It ended the 红包: everyone not settled now is, as 结算中 (§2).
   const ender = written.find((judged) => judged.parts.ended);

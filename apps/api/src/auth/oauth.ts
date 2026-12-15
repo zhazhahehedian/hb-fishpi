@@ -7,6 +7,8 @@ import { transferAccess } from "../balance/transfers";
 import { createDb } from "../db/client";
 import { oauthAttempts, users } from "../db/schema";
 import type { ApiBindings, ApiContext } from "../env";
+import { allowedFishpiCodeJudgeId } from "../fishpi/credit";
+import { fishpiLogin, verifyFishpi } from "../fishpi/openid";
 import { stuckPaymentCount } from "../payments/queries";
 import { pointsAttentionCount } from "../points/admin";
 import {
@@ -38,8 +40,13 @@ const CONNECT = {
   callbackPath: "/api/auth/callback",
   scope: "profile email",
 } as const;
+function stateCookieName(c: Context<ApiContext>) {
+  return c.env.AUTH_PROVIDER === "fishpi"
+    ? "hb_fishpi_state"
+    : CONNECT.cookieName;
+}
 const OAUTH_STATE_TTL_SECONDS = 60 * 10;
-const OAUTH_PROVIDER = "linux_do";
+
 const FETCH_TIMEOUT_MS = 20000;
 
 type AuthFlowStage = "token" | "profile" | "persistence" | "session";
@@ -74,7 +81,19 @@ export const authRoutes = new Hono<ApiContext>()
     // §3): no cookie session behind it, so no CSRF token and no image cookie.
     const session = await getOptionalActor(c);
     if (!session) {
-      return c.json({ user: null, csrfToken: null, attemptCooldown: null });
+      return c.json({
+        user: null,
+        csrfToken: null,
+        attemptCooldown: null,
+        ...(c.env.AUTH_PROVIDER === "fishpi"
+          ? {
+              fishpi: true,
+              ...(allowedFishpiCodeJudgeId(c.env)
+                ? { fishpiCodeJudgeId: allowedFishpiCodeJudgeId(c.env) }
+                : {}),
+            }
+          : {}),
+      });
     }
     const byToken = session.personalTokenId !== undefined;
     if (!byToken && isFirstPartySessionRead(c))
@@ -87,12 +106,20 @@ export const authRoutes = new Hono<ApiContext>()
       session.user.isAdmin ? pointsAttentionCount(c.env) : 0,
     ]);
     return c.json({
+      ...(c.env.AUTH_PROVIDER === "fishpi"
+        ? {
+            fishpi: true,
+            ...(allowedFishpiCodeJudgeId(c.env)
+              ? { fishpiCodeJudgeId: allowedFishpiCodeJudgeId(c.env) }
+              : {}),
+          }
+        : {}),
       user: {
         ...session.user,
         /** 🐟额's entry shows (the allowlist, until it is open to all). */
-        balance: access.entry,
+        balance: !session.user.fishpiId && access.entry,
         /** 🐟额 PLUS: its tag and gold fish on that entry (balance-design §13). */
-        balancePlus: transfer.allowed,
+        balancePlus: !session.user.fishpiId && transfer.allowed,
         /** The 站长's: payments stuck past every automatic try (0 for others). */
         stuckPayments: stuck,
         /**
@@ -184,7 +211,7 @@ async function beginAuthorization(c: Context<ApiContext>) {
       expiresAt: new Date(now.getTime() + OAUTH_STATE_TTL_SECONDS * 1000),
     });
 
-  setCookie(c, CONNECT.cookieName, stateCookie, {
+  setCookie(c, stateCookieName(c), stateCookie, {
     httpOnly: true,
     secure: secureCookiesForOrigin(config.appOrigin),
     sameSite: "Lax",
@@ -192,6 +219,8 @@ async function beginAuthorization(c: Context<ApiContext>) {
     maxAge: OAUTH_STATE_TTL_SECONDS,
   });
 
+  if (config.provider === "fishpi")
+    return c.redirect(fishpiLogin(config.appOrigin, state), 302);
   const authorizeUrl = new URL(CONNECT.authorizeUrl);
   authorizeUrl.searchParams.set("response_type", "code");
   authorizeUrl.searchParams.set("client_id", config.clientId);
@@ -204,8 +233,8 @@ async function beginAuthorization(c: Context<ApiContext>) {
 
 async function completeAuthorization(c: Context<ApiContext>) {
   const state = c.req.query("state");
-  const stateCookie = getCookie(c, CONNECT.cookieName);
-  deleteCookie(c, CONNECT.cookieName, { path: CONNECT.callbackPath });
+  const stateCookie = getCookie(c, stateCookieName(c));
+  deleteCookie(c, stateCookieName(c), { path: CONNECT.callbackPath });
   const config = oauthConfig(c.env);
   if (!config) {
     return redirectWithAuthError(c, "auth_not_configured");
@@ -226,17 +255,32 @@ async function completeAuthorization(c: Context<ApiContext>) {
 
   const code = c.req.query("code");
   const providerError = safeProviderError(c.req.query("error"));
-  if (providerError || !code) {
+  if (
+    providerError ||
+    (config.provider === "linux_do" && !code) ||
+    c.req.query("openid.mode") === "cancel"
+  ) {
     return redirectWithAuthError(
       c,
-      providerError === "access_denied" ? providerError : "auth_failed",
+      providerError === "access_denied" ||
+        c.req.query("openid.mode") === "cancel"
+        ? "access_denied"
+        : "auth_failed",
     );
   }
 
   try {
-    const token = await exchangeCodeForToken(config, code);
-    const profile = await fetchLinuxDoUser(token.accessToken);
-    const userId = await upsertUser(c.env, profile);
+    const profile =
+      config.provider === "fishpi"
+        ? await verifyFishpi(
+            new URL(c.req.url).searchParams,
+            config.appOrigin,
+            state,
+          )
+        : await fetchLinuxDoUser(
+            (await exchangeCodeForToken(config, code ?? "")).accessToken,
+          );
+    const userId = await upsertUser(c.env, profile, config.provider);
     try {
       await createSession(c, userId);
     } catch {
@@ -257,13 +301,16 @@ export function oauthConfig(env: ApiBindings) {
     return null;
   }
 
+  if (env.AUTH_PROVIDER === "fishpi")
+    return { appOrigin, provider: "fishpi" as const };
+  if (env.AUTH_PROVIDER && env.AUTH_PROVIDER !== "linux_do") return null;
   const clientId = env.CONNECT_CLIENT_ID;
   const clientSecret = env.CONNECT_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
     return null;
   }
 
-  return { appOrigin, clientId, clientSecret };
+  return { appOrigin, clientId, clientSecret, provider: "linux_do" as const };
 }
 
 async function consumeOAuthAttempt(
@@ -291,7 +338,7 @@ async function consumeOAuthAttempt(
 }
 
 async function exchangeCodeForToken(
-  config: NonNullable<ReturnType<typeof oauthConfig>>,
+  config: Extract<ReturnType<typeof oauthConfig>, { provider: "linux_do" }>,
   code: string,
 ) {
   const body = await fetchJsonWithTimeout("token", CONNECT.tokenUrl, {
@@ -382,20 +429,24 @@ export function parseLinuxDoUser(body: unknown): LinuxDoProfile {
   };
 }
 
-async function upsertUser(env: ApiBindings, profile: LinuxDoProfile) {
+async function upsertUser(
+  env: ApiBindings,
+  profile: LinuxDoProfile,
+  provider: string,
+) {
   const now = new Date();
   const emailCiphertext = profile.email
     ? await encryptString(
         profile.email,
         env,
-        emailAssociatedData(OAUTH_PROVIDER, profile.externalId),
+        emailAssociatedData(provider, profile.externalId),
       )
     : null;
   const [row] = await createDb(env.DB)
     .insert(users)
     .values({
       id: crypto.randomUUID(),
-      provider: OAUTH_PROVIDER,
+      provider,
       externalId: profile.externalId,
       username: profile.username,
       displayName: profile.displayName,

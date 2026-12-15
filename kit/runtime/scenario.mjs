@@ -253,6 +253,7 @@ function nextLedgered(scenario, { input, now, user, title }) {
       attempts: user.attempts ?? scenario.judged.get(user.id) ?? 0,
     },
     hongbao: {
+      ...(hongbao.id ? { id: hongbao.id } : {}),
       title: title ?? hongbao.title,
       total: hongbao.total,
       count,

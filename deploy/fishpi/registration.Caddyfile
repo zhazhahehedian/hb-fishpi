@@ -1,0 +1,57 @@
+# Public information only. Keep the sandbox on loopback.
+hb.sn0w.icu {
+	header {
+		Cache-Control "no-store"
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	}
+	handle /api/fishpi/notify {
+		respond "Payment notifications are not enabled" 503
+	}
+	handle /fishpi/return {
+		redir * https://hb.sn0w.icu/ 303
+	}
+	handle / {
+		header Content-Type "text/html; charset=utf-8"
+		respond <<HTML
+			<!doctype html>
+			<html lang="zh-CN">
+			<head>
+			<meta charset="utf-8">
+			<meta name="viewport" content="width=device-width,initial-scale=1">
+			<title>鱼排红包 · 矿洞夺宝</title>
+			<style>
+			* { box-sizing: border-box; }
+			body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px;
+			  background: radial-gradient(ellipse at 12% 20%, #ffe0d3, transparent 60%),
+			  radial-gradient(ellipse at 90% 80%, #e4ddff, transparent 62%), #fff9f2;
+			  color: #322432; font: 16px/1.8 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+			main { width: min(100%, 490px); border-radius: 36px; text-align: center; padding: 52px clamp(20px,6vw,54px) 32px;
+			  background: #ffffffa8; border: 1px solid #fff; box-shadow: 0 26px 80px #73312b17; }
+			.envelope { display: grid; place-items: center; width: 86px; height: 106px; margin: 0 auto 32px;
+			  background: linear-gradient(125deg,#fa614d,#d82e34); position: relative; overflow: hidden;
+			  border-radius: 15px; box-shadow: 0 12px 22px #d740342b; transform: rotate(-8deg); }
+			.envelope:before { content: ""; position: absolute; inset: -45px -25px 50%; border-radius: 50%;
+			  background: linear-gradient(#ffc594,#ff7253); box-shadow: 0 3px 6px #a3212730; }
+			.envelope span { position: relative; background: #ffe9af; color: #a13a27; border-radius: 50%;
+			  width: 38px; font: bold 20px/38px serif; box-shadow: 0 3px #f0ae57; }
+			h1 { font-size: clamp(32px,6vw,42px); margin: 0; line-height: 1.25; letter-spacing: .05em; }
+			h2 { font-size: 18px; color: #af3536; margin: 12px 0 18px; }
+			p { margin: 0; color: #675769; text-wrap: pretty; }
+			footer { font-size: 14px; margin-top: 28px; padding-top: 22px; border-top: 1px solid #59334120; color: #795d63; }
+			</style>
+			</head>
+			<body><main>
+			<div class="envelope" aria-hidden="true"><span>福</span></div>
+			<h1>鱼排红包</h1>
+			<h2>发个红包，邀鱼友一起挖宝</h2>
+			<p>发起人用鱼排积分（FPC）设置奖池，鱼友免费参加。可以直接领红包，也可以在「矿洞夺宝」里挖出宝石，见好就收。</p>
+			<footer>正在内测，暂未开放真实积分支付与领取。</footer>
+			</main></body></html>
+			HTML 200
+	}
+	handle {
+		respond 404
+	}
+}

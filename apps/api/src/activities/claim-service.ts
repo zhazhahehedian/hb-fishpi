@@ -4,6 +4,7 @@ import type {
   ClaimResult,
   ParticipationMode,
 } from "@hb/contracts";
+import { FPC_SYSTEM_ID } from "@hb/contracts";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { claimStatements } from "../balance/hongbao";
 import { createDb } from "../db/client";
@@ -16,6 +17,7 @@ import {
   users,
 } from "../db/schema";
 import type { ApiBindings } from "../env";
+import { requireSandbox } from "../fishpi/credit";
 import { judgedResult } from "../judge/ledger";
 import type { JudgeHooks } from "../judge/session";
 import { paymentBusinessNo } from "../payments/business-no";
@@ -285,6 +287,15 @@ export async function admitClaim(
   // A draft answers 还没开放 to anyone with its link (05 §5), as to its sender.
   if (!activity) activityNotFound();
   assertParticipationMode(activity, mode);
+  if (activity.pointsSystemId === FPC_SYSTEM_ID) {
+    requireSandbox(env);
+    if (activity.authorId === userId)
+      throw new ActivityError(
+        403,
+        "FPC_SELF_CLAIM",
+        "发起人不能领取自己的鱼排红包",
+      );
+  } else if (env.AUTH_PROVIDER === "fishpi") activityNotFound();
   if (read.claimId)
     return {
       row: await registerFinished(

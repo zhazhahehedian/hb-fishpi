@@ -82,7 +82,7 @@ function signIn() {
 
 function LoginContent() {
   const [authError, setAuthError] = useAtom(authErrorAtom);
-  const { failed } = useIdentity();
+  const { failed, fishpi } = useIdentity();
   const maintenance = useMaintenance();
   const error =
     authError && authError.owner === null ? authErrorOf(authError.code) : null;
@@ -112,12 +112,14 @@ function LoginContent() {
           signIn();
         }}
       >
-        <LinuxDoMark />
+        {!fishpi && <LinuxDoMark />}
         {error?.unavailable
           ? "登录暂时不可用"
           : error
             ? "再试一次"
-            : "通过 LINUX DO 登录"}
+            : fishpi
+              ? "通过摸鱼派登录"
+              : "通过 LINUX DO 登录"}
       </Button>
       <ThemeSwitch />
     </div>

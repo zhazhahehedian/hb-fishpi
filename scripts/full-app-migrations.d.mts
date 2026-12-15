@@ -11,4 +11,5 @@ export interface LocalMigrationDatabase {
 export function applyLocalMigrations(
   database: LocalMigrationDatabase,
   migrations: LocalMigration[],
+  fixtureSchema?: string,
 ): Promise<{ applied: number; total: number }>;

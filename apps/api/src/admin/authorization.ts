@@ -5,9 +5,14 @@ export function isAdministrator(
   provider: string,
   externalId: string,
 ) {
-  const ids = env.ADMIN_LINUX_DO_IDS?.split(",").map((id) => id.trim());
+  if (provider !== (env.AUTH_PROVIDER ?? "linux_do")) return false;
+  const ids = (
+    provider === "fishpi" ? env.ADMIN_FISHPI_IDS : env.ADMIN_LINUX_DO_IDS
+  )
+    ?.split(",")
+    .map((id) => id.trim());
   return Boolean(
-    provider === "linux_do" &&
+    (provider === "linux_do" || provider === "fishpi") &&
       ids?.length &&
       ids.every((id) => /^[1-9]\d{0,18}$/.test(id)) &&
       ids.includes(externalId),

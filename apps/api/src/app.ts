@@ -18,6 +18,7 @@ import { openRoutes } from "./balance/open-routes";
 import { balanceRoutes } from "./balance/routes";
 import { discoveryRoutes } from "./discovery/routes";
 import type { ApiContext } from "./env";
+import { fishpiRoutes } from "./fishpi/orders";
 import { judgeRoutes } from "./judge/routes";
 import { miniCors, miniRoutes } from "./mini/routes";
 import { noticeRoutes } from "./notices/routes";
@@ -42,6 +43,15 @@ export const app = new Hono<ApiContext>()
   // A page opened at the API itself (signing in, the way back from LINUX DO)
   // goes to the start page instead, which says 系统维护中.
   .use("/api/*", async (c, next) => {
+    if (
+      c.env.AUTH_PROVIDER === "fishpi" &&
+      (/^\/api\/(mini|open|tips?|notices)(\/|$)/.test(c.req.path) ||
+        (c.req.method !== "GET" &&
+          /^\/api\/(me\/)?(merchants|balance|tips|points|points-keys|credit-verification|notifications)(\/|$)/.test(
+            c.req.path,
+          )))
+    )
+      return c.notFound();
     if (!inMaintenanceMode(c.env) || c.req.path === "/api/health")
       return next();
     if (
@@ -155,6 +165,7 @@ export type AppType = typeof app;
 (app as unknown as Hono<ApiContext>).route("/api", stageLoadTestRoutes);
 // 三方积分 (docs/third-party-points-design.md), the same way.
 (app as unknown as Hono<ApiContext>).route("/api", pointsRoutes);
+(app as unknown as Hono<ApiContext>).route("/api", fishpiRoutes);
 // 私信通知 (docs/notification-design.md §4).
 (app as unknown as Hono<ApiContext>).route("/api", noticeRoutes);
 // 验证 LINUX DO Credit 账户 (docs/ldc-verify-design.md), the same way.

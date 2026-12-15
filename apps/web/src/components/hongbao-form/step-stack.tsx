@@ -95,17 +95,15 @@ export function StepCard({
   const label = `第 ${index + 1} 步 ${title}`;
   const head = (
     <>
-      <Squircle radius={8}>
-        <span
-          aria-hidden="true"
-          className={cn(
-            "grid size-6 shrink-0 place-items-center text-xs font-semibold tabular-nums",
-            open ? "bg-accent-soft text-accent-ink" : "bg-fill-2 text-ink-2",
-          )}
-        >
-          {index + 1}
-        </span>
-      </Squircle>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums",
+          open ? "bg-control text-[#fff]" : "bg-fill-2 text-ink-2",
+        )}
+      >
+        {index + 1}
+      </span>
       <span className="shrink-0 text-base font-semibold text-ink">{title}</span>
       {/* A fixed line: the answer leaving keeps its place, not the row's middle. */}
       <span className="relative h-5 min-w-0 flex-1">

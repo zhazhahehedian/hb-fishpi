@@ -144,10 +144,25 @@ function hongbaoProblem(hongbao, protocol) {
   }
   const extra = only(
     hongbao,
-    ["title", "total", "count", "minEach", "openedAt", "endsAt", "points"],
+    [
+      "id",
+      "title",
+      "total",
+      "count",
+      "minEach",
+      "openedAt",
+      "endsAt",
+      "points",
+    ],
     "hongbao 里",
   );
   if (extra) return extra;
+  if (
+    hongbao.id !== undefined &&
+    (typeof hongbao.id !== "string" ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(hongbao.id))
+  )
+    return "hongbao.id 要是 1–64 个字母、数字、下划线或横线";
   const points = pointsProblem(hongbao.points);
   if (points) return points;
   if (

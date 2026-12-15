@@ -198,7 +198,7 @@ async function fillRandom(page: Page) {
 }
 
 test.describe("发红包", () => {
-  test("玩法：经典玩法 2 × 2，进阶玩法的代码判定在右边竖着排、和两行一样高；窄了上下排", async ({
+  test("玩法：宽屏左侧预览，右侧分组列表，窄屏预览置顶，玩法保持单列", async ({
     page,
   }) => {
     await mockSession(page, viewer);
@@ -239,20 +239,30 @@ test.describe("发红包", () => {
       box(/^自定义金额/),
       box(/^代码判定/),
     ]);
-    // Two by two, 代码判定 to their right, standing as tall as both rows.
-    expect(Math.round(third.x)).toBe(Math.round(first.x));
-    expect(second.x).toBeGreaterThan(first.x + first.width);
-    expect(code.x).toBeGreaterThan(second.x + second.width);
-    expect(Math.abs(code.y - first.y)).toBeLessThan(1);
-    expect(
-      Math.abs(code.y + code.height - (fourth.y + fourth.height)),
-    ).toBeLessThan(1);
-    // Its words under its icon.
+    const preview = page.getByRole("complementary", { name: "红包预览" });
+    await expect(preview).toContainText("拼手气");
+    const art = preview.locator("img");
+    await expect
+      .poll(() => art.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    const previewBox = await preview.boundingBox();
+    expect(previewBox).not.toBeNull();
+    expect((previewBox?.x ?? 0) + (previewBox?.width ?? 0)).toBeLessThan(
+      first.x,
+    );
+    let previous = first;
+    for (const row of [second, third, fourth, code]) {
+      expect(Math.round(row.x)).toBe(Math.round(first.x));
+      expect(Math.round(row.width)).toBe(Math.round(first.width));
+      expect(row.y).toBeGreaterThanOrEqual(previous.y + previous.height - 1);
+      previous = row;
+    }
+    expect(code.y).toBeGreaterThan(fourth.y + fourth.height);
     const tall = page.getByRole("button", { name: /^代码判定/ });
     const tallIcon = await tall.locator(".choice-icon").boundingBox();
     const tallTitle = await tall.getByText("代码判定").boundingBox();
-    expect(tallTitle?.y ?? 0).toBeGreaterThan(
-      (tallIcon?.y ?? 0) + (tallIcon?.height ?? 0),
+    expect(tallTitle?.x ?? 0).toBeGreaterThan(
+      (tallIcon?.x ?? 0) + (tallIcon?.width ?? 0),
     );
     // The icon beside the words, not above them.
     const card = page.getByRole("button", { name: /^拼手气/ });
@@ -269,7 +279,13 @@ test.describe("发红包", () => {
           box(/^拼手气/),
           box(/^限时开奖/),
         ]);
-        return top.width > 0 && Math.round(top.x) === Math.round(next.x);
+        const panel = await preview.boundingBox();
+        return (
+          panel &&
+          panel.y + panel.height < top.y &&
+          top.width > 0 &&
+          Math.round(top.x) === Math.round(next.x)
+        );
       })
       .toBe(true);
     await expect
@@ -393,8 +409,17 @@ test.describe("发红包", () => {
     await mockMerchants(page, [merchant]);
     await openApp(page, "/new");
     await fillRandom(page);
+    const preview = page.getByRole("complementary", { name: "红包预览" });
+    await expect(preview).toContainText("0.30");
+    const cover = preview.locator("img");
+    const src = await cover.getAttribute("src");
+    expect(src).toMatch(/^\/(tiger|milk-frog)-hongbao\.png$/);
+    await cover.evaluate((img: HTMLImageElement) => img.decode());
     await page.getByRole("button", { name: /^第 1 步 玩法：/ }).click();
     await page.getByRole("button", { name: /^固定均分/ }).click();
+    await expect(preview).toContainText("固定均分");
+    expect(await cover.getAttribute("src")).toBe(src);
+    await expect(preview).not.toContainText("0.30");
     await expect(page.locator("#hb-fixed-unit")).toBeVisible();
     await expect(shown(page, "每份金额要大于 0，最多两位小数")).toHaveCount(0);
     await expect(shown(page, "份数要在 1 到 1,000 之间")).toHaveCount(0);

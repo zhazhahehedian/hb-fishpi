@@ -2,6 +2,16 @@
 // set. A deployment may leave any of them unset, so these replace those types.
 type ApiEnvVars = {
   APP_ORIGIN?: string;
+  AUTH_PROVIDER?: string;
+  ADMIN_FISHPI_IDS?: string;
+  FISHPI_CREDIT_MODE?: string;
+  FISHPI_APP_ID?: string;
+  FISHPI_APP_SECRET?: string;
+  /** Built-in Mine judge ID allowed for FishPi FPC code-judge red packets. */
+  FISHPI_CODE_JUDGE_ID?: string;
+  /** Local loopback sandbox only: alias HTTPS page URL mapped to local game URL. */
+  FISHPI_LOCAL_GAME_ALIAS?: string;
+  FISHPI_LOCAL_GAME_URL?: string;
   CONNECT_CLIENT_ID?: string;
   CONNECT_CLIENT_SECRET?: string;
   ENCRYPTION_KEYS?: string;

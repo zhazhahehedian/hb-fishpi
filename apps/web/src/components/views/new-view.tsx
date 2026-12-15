@@ -12,7 +12,7 @@ import {
   presetFormOf,
 } from "../hongbao-form/form-state";
 import { HongbaoForm } from "../hongbao-form/hongbao-form";
-import { Page, PageHeader } from "../page/page";
+import { Page } from "../page/page";
 import { PageLoad, queryLoad } from "../page/page-state";
 
 /** /new 发红包: four steps, one card open at a time. */
@@ -29,8 +29,7 @@ export function NewView() {
   if (start.from)
     return <CopyOf user={user} csrfToken={csrfToken} id={start.from} />;
   return (
-    <Page>
-      <PageHeader title="发红包" />
+    <Page className="send-page max-w-[60rem] @wide/window:pt-[clamp(0.75rem,calc(50cqh-22rem),2.5rem)]">
       <HongbaoForm
         user={user}
         csrfToken={csrfToken}
@@ -62,8 +61,7 @@ function CopyOf({
   const activity = managed.data?.activity;
   return (
     <PageLoad load={queryLoad(managed)}>
-      <Page>
-        <PageHeader title="发红包" />
+      <Page className="send-page max-w-[60rem] @wide/window:pt-[clamp(0.75rem,calc(50cqh-22rem),2.5rem)]">
         {activity &&
           (activity.config.money.mode === "code" ? (
             <CodedCopy activity={activity} user={user} csrfToken={csrfToken} />

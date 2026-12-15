@@ -22,6 +22,16 @@ import {
 
 export const SESSION_COOKIE = "hb_session";
 export const IMAGE_SESSION_COOKIE = "__Host-hb_image_session";
+function sessionCookie(c: Context<ApiContext>, name: string) {
+  if (c.env.AUTH_PROVIDER !== "fishpi") return name;
+  // Cookies are shared across ports. Separate parallel loopback databases,
+  // while keeping existing sessions on the default local site.
+  const port =
+    c.env.FISHPI_CREDIT_MODE === "sandbox"
+      ? /^http:\/\/127\.0\.0\.1:(\d+)$/.exec(c.env.APP_ORIGIN ?? "")?.[1]
+      : undefined;
+  return port && port !== "4215" ? `${name}_fishpi_${port}` : `${name}_fishpi`;
+}
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -39,6 +49,7 @@ export type AuthenticatedUser = {
    * told it (docs/judge-address-design.md §4, §6).
    */
   linuxDoId: string;
+  fishpiId?: string;
 };
 
 export type AuthenticatedSession = {
@@ -84,7 +95,8 @@ export function accountOf(
       isAdmin: isAdministrator(c.env, row.provider, row.externalId),
       trustLevel: row.trustLevel,
       profileSeenAt: row.profileSeenAt ? row.profileSeenAt.getTime() : null,
-      linuxDoId: String(row.externalId),
+      linuxDoId: row.provider === "linux_do" ? String(row.externalId) : "",
+      ...(row.provider === "fishpi" ? { fishpiId: row.externalId } : {}),
     },
     attemptCooldown: {
       revision: row.cooldownRevision ?? 0,
@@ -96,7 +108,7 @@ export function accountOf(
 
 export async function createSession(c: Context<ApiContext>, userId: string) {
   const appOrigin = requireAppOrigin(c.env);
-  const currentToken = getCookie(c, SESSION_COOKIE);
+  const currentToken = getCookie(c, sessionCookie(c, SESSION_COOKIE));
   const previousTokenHash =
     currentToken && isCookieToken(currentToken)
       ? await hashSessionToken(currentToken)
@@ -128,7 +140,7 @@ export async function createSession(c: Context<ApiContext>, userId: string) {
     );
   await c.env.DB.batch(statements);
 
-  setCookie(c, SESSION_COOKIE, token, {
+  setCookie(c, sessionCookie(c, SESSION_COOKIE), token, {
     httpOnly: true,
     secure: secureCookiesForOrigin(appOrigin),
     sameSite: "Lax",
@@ -163,7 +175,7 @@ export async function setImageSessionCookie(
     c.env,
     imageSessionAssociatedData(appOrigin),
   );
-  setCookie(c, IMAGE_SESSION_COOKIE, value, {
+  setCookie(c, sessionCookie(c, IMAGE_SESSION_COOKIE), value, {
     httpOnly: true,
     secure: true,
     sameSite: "None",
@@ -174,12 +186,12 @@ export async function setImageSessionCookie(
 
 export async function getReadOnlyImageSession(c: Context<ApiContext>) {
   const appOrigin = requireAppOrigin(c.env);
-  const mainToken = getCookie(c, SESSION_COOKIE);
+  const mainToken = getCookie(c, sessionCookie(c, SESSION_COOKIE));
   if (mainToken !== undefined) {
     if (!isCookieToken(mainToken)) return null;
     return readOnlyImageSessionByHash(c, await hashSessionToken(mainToken));
   }
-  const imageCookie = getCookie(c, IMAGE_SESSION_COOKIE);
+  const imageCookie = getCookie(c, sessionCookie(c, IMAGE_SESSION_COOKIE));
   if (!imageCookie) return null;
   let payload: { v?: unknown; tokenHash?: unknown; expiresAt?: unknown };
   try {
@@ -209,7 +221,7 @@ export async function getReadOnlyImageSession(c: Context<ApiContext>) {
 }
 
 export async function getOptionalSession(c: Context<ApiContext>) {
-  const token = getCookie(c, SESSION_COOKIE);
+  const token = getCookie(c, sessionCookie(c, SESSION_COOKIE));
   if (!token) {
     return null;
   }
@@ -250,6 +262,7 @@ export async function getOptionalSession(c: Context<ApiContext>) {
     .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
     .get();
 
+  if (row && row.provider !== (c.env.AUTH_PROVIDER ?? "linux_do")) return null;
   if (!row?.active) {
     await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash));
     clearSessionCookie(c);
@@ -337,11 +350,11 @@ export async function logout(c: Context<ApiContext>) {
 }
 
 export function clearSessionCookie(c: Context<ApiContext>) {
-  deleteCookie(c, SESSION_COOKIE, { path: "/" });
+  deleteCookie(c, sessionCookie(c, SESSION_COOKIE), { path: "/" });
 }
 
 export function clearImageSessionCookie(c: Context<ApiContext>) {
-  deleteCookie(c, IMAGE_SESSION_COOKIE, {
+  deleteCookie(c, sessionCookie(c, IMAGE_SESSION_COOKIE), {
     path: "/",
     secure: true,
     sameSite: "None",
@@ -372,12 +385,14 @@ async function readOnlyImageSessionByHash(
       expiresAt: sessions.expiresAt,
       userId: users.id,
       active: users.active,
+      provider: users.provider,
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
     .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
     .get();
-  if (!row?.active) return null;
+  if (!row?.active || row.provider !== (c.env.AUTH_PROVIDER ?? "linux_do"))
+    return null;
   return {
     tokenHash: row.tokenHash,
     expiresAt: row.expiresAt,

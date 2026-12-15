@@ -309,7 +309,7 @@ async function tokenSessionOf(
           }
         >()
     : null;
-  if (!row?.active)
+  if (!row?.active || row.provider !== (c.env.AUTH_PROVIDER ?? "linux_do"))
     tokenError(401, "INVALID_PERSONAL_TOKEN", "令牌不对、已过期或已停用");
   // The 站长's switch, then this account's share of a minute (§8).
   const kind = tokenRequestKind(c.req.method, new URL(c.req.url).pathname);

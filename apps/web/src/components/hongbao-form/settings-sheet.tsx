@@ -1,4 +1,4 @@
-import { normalizePageUrl } from "@hb/contracts";
+import { FPC_SYSTEM_ID, normalizePageUrl } from "@hb/contracts";
 import { BookOpen, ChevronRight, X } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { useAttachedPageCheck } from "../../lib/activities";
@@ -62,7 +62,8 @@ export function groupsOf(form: FormState, opened: boolean): SettingsGroup[] {
   if (!opened) {
     // 代码判定 has no 分法 or 发放顺序, and no 首页领取 (07 §5).
     if (form.mode !== "fixed" && form.mode !== "code") groups.push("split");
-    groups.push("timing", "scope");
+    groups.push("timing");
+    if (form.pointsSystemId !== FPC_SYSTEM_ID) groups.push("scope");
     if (form.mode !== "code" && form.participation === "password")
       groups.push("password");
   }

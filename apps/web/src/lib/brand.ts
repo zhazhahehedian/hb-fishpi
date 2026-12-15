@@ -4,8 +4,8 @@ import { squirclePath } from "./squircle-path";
 // to inject the page title, the favicon and the boot-loader mark into
 // index.html, so a rename (or dropping the brand entirely) only touches this
 // file — and public/og.png, the mark drawn for link previews
-// (docs/link-preview-design.md §3), redrawn by hand. The name appears in the browser tab only; the site itself shows the
-// mark (the lit red tile with its gold dot), never the name.
+// (docs/link-preview-design.md §3), redrawn by hand. The tab and the home
+// heading share the name and the toolbar keeps the compact mark.
 
 export type BrandMark =
   /** A character drawn on the lit red tile. */
@@ -20,7 +20,7 @@ export const brand: {
   description: string;
   mark: BrandMark;
 } = {
-  name: "lafish的红包站",
+  name: "鱼排红包",
   description: "口令红包",
   mark: { kind: "dot" },
 };

@@ -19,6 +19,7 @@ import { Avatar } from "../ui/avatar";
 import { EmojiText } from "../ui/emoji-text";
 import { LinuxDoMark } from "../ui/linux-do-mark";
 import { NoteMarkdown } from "../ui/markdown";
+import { PacketArt } from "../ui/packet-art";
 import { PersonName } from "../ui/person";
 import { PointsCapsuleParts } from "../ui/points-mark";
 import { radius, Squircle } from "../ui/squircle";
@@ -272,6 +273,7 @@ export function CoverHead({
           : "min-h-0 flex-1 justify-center gap-3 px-6",
       )}
     >
+      {!small && <PacketArt />}
       <p
         className={cn(
           "relative flex max-w-full items-center text-cream-2",

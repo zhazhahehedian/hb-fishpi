@@ -4,6 +4,8 @@
   "include": [
     "playwright.config.ts",
     "playwright.full-app.config.ts",
+    "playwright.fishpi.config.ts",
+    "playwright.kddb.config.ts",
     "e2e/**/*.ts",
     "scripts/**/*.ts",
     "apps/mini/scripts/**/*.ts",

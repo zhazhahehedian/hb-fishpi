@@ -840,6 +840,7 @@ export function CodeStep({
   borrow,
   start,
   hint,
+  builtinJudgeId,
 }: {
   form: FormState;
   update: Update;
@@ -872,6 +873,8 @@ export function CodeStep({
    * sender goes on — what comes next, as the params are no longer here.
    */
   hint?: string;
+  /** FishPi FPC mode: locked exclusively to the built-in Mine judge. */
+  builtinJudgeId?: string | null;
 }) {
   const navigate = useNavigate();
   const set = (key: "prompt") => (value: string) =>
@@ -1044,6 +1047,19 @@ export function CodeStep({
       }
     })();
   });
+  const builtinTried = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !builtinJudgeId ||
+      locked ||
+      start ||
+      form.judge.judgeId === builtinJudgeId ||
+      builtinTried.current === builtinJudgeId
+    )
+      return;
+    builtinTried.current = builtinJudgeId;
+    void pickOther(builtinJudgeId, update, "矿洞夺宝");
+  });
   const picked = shown === "card";
   return (
     // A grid of one shrinkable column: the long lines of the code stay in
@@ -1062,21 +1078,44 @@ export function CodeStep({
             name={loading ? loading.name : form.judge.name || null}
           />
         ) : shown === "pick" ? (
-          <JudgeEntries
-            busy={picking || borrow.busy}
-            error={errorOf("hb-code-code")}
-            onBrowse={() => setBrowsing(true)}
-            onWrite={() => void navigate({ to: "/judges/new" })}
-            onBack={swapping && hasCode ? () => setSwapping(false) : undefined}
-          />
+          builtinJudgeId ? (
+            <div className="flex flex-col gap-2.5">
+              <p className="text-sm text-ink-2">
+                鱼排 FPC 代码红包仅支持内置矿洞夺宝判定器。
+              </p>
+              <Button
+                size="sm"
+                className="w-fit"
+                aria-disabled={picking || borrow.busy || undefined}
+                onClick={() => {
+                  if (!picking && !borrow.busy)
+                    void pickOther(builtinJudgeId, update, "矿洞夺宝");
+                }}
+              >
+                载入内置矿洞夺宝
+              </Button>
+            </div>
+          ) : (
+            <JudgeEntries
+              busy={picking || borrow.busy}
+              error={errorOf("hb-code-code")}
+              onBrowse={() => setBrowsing(true)}
+              onWrite={() => void navigate({ to: "/judges/new" })}
+              onBack={
+                swapping && hasCode ? () => setSwapping(false) : undefined
+              }
+            />
+          )
         ) : shown === "card" && borrowed ? (
           <PickedJudge
             name={form.judge.name}
             description={form.judge.description}
             source={
-              borrowed.source.featured
-                ? "站长精选"
-                : `@${borrowed.source.author.username}`
+              builtinJudgeId
+                ? "内置游戏"
+                : borrowed.source.featured
+                  ? "站长精选"
+                  : `@${borrowed.source.author.username}`
             }
             n={borrowed.n}
             newer={borrowed.source.newer ?? undefined}
@@ -1096,7 +1135,7 @@ export function CodeStep({
             locked={locked}
             busy={borrow.busy || frozen}
             onView={() => setViewing(true)}
-            onSwap={() => setSwapping(true)}
+            onSwap={builtinJudgeId ? undefined : () => setSwapping(true)}
             onNewer={() => {
               if (form.judge.judgeId) void pickOther(form.judge.judgeId);
             }}
@@ -1105,6 +1144,7 @@ export function CodeStep({
           <PickedJudge
             name={form.judge.name || "判定器"}
             description={form.judge.description}
+            source={builtinJudgeId ? "内置游戏" : "我的"}
             n={judge.version?.n}
             newer={withdrawn === undefined ? newer : undefined}
             back={withdrawn === undefined ? undefined : mineNow?.usable?.n}
@@ -1119,7 +1159,7 @@ export function CodeStep({
             locked={locked}
             busy={picking || frozen}
             onView={() => setViewing(true)}
-            onSwap={() => setSwapping(true)}
+            onSwap={builtinJudgeId ? undefined : () => setSwapping(true)}
             onNewer={() => {
               if (mineNow) void pick(mineNow);
             }}

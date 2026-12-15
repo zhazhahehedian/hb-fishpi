@@ -45,6 +45,9 @@ export const POINTS_LIMITS = {
 /** The issuer protocol's version, sent as Hb-Points-Protocol. */
 export const POINTS_PROTOCOL = 1;
 
+/** Reserved for the site-managed FishPi Credit pool. */
+export const FPC_SYSTEM_ID = "cf1e7400-03fb-4a3b-95e3-a261cb777000";
+
 /** What 发放 may answer (§3). */
 export const pointsTransferResultSchema = z.enum([
   "ok",

@@ -213,7 +213,7 @@ export function PickedJudge({
   locked: boolean;
   busy: boolean;
   onView: () => void;
-  onSwap: () => void;
+  onSwap?: () => void;
   onNewer: () => void;
 }) {
   return (
@@ -248,7 +248,7 @@ export function PickedJudge({
             <Button size="xs" onClick={onView}>
               查看代码
             </Button>
-            {!locked && (
+            {!locked && onSwap && (
               <Button
                 size="xs"
                 aria-disabled={busy || undefined}

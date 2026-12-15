@@ -2,10 +2,31 @@ import { resolve } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { readD1Migrations } from "@cloudflare/vitest-plugin";
 import { expect, it } from "vitest";
+import { mockCreditSchema } from "../../e2e/full-app/fishpi.mjs";
 import {
   applyLocalMigrations,
   type LocalMigrationStatement,
 } from "../full-app-migrations.mjs";
+
+it("keeps the local credit ledger across restarts and still detects schema drift", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  try {
+    const db = localDatabase(sqlite);
+    await applyLocalMigrations(db, [], mockCreditSchema);
+    sqlite.exec(mockCreditSchema);
+    sqlite.exec("INSERT INTO mock_credit(merchant,amount) VALUES ('test',7)");
+    await applyLocalMigrations(db, [], mockCreditSchema);
+    expect(sqlite.prepare("SELECT amount FROM mock_credit").get()?.amount).toBe(
+      7,
+    );
+    sqlite.exec("ALTER TABLE mock_credit ADD wrong_column TEXT");
+    await expect(
+      applyLocalMigrations(db, [], mockCreditSchema),
+    ).rejects.toThrow("LOCAL_MIGRATION_HISTORY_MISMATCH");
+  } finally {
+    sqlite.close();
+  }
+});
 
 function localDatabase(sqlite: DatabaseSync) {
   const operations = new WeakMap<LocalMigrationStatement, () => void>();

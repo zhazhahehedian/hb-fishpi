@@ -1,4 +1,4 @@
-import type { MyStanding } from "@hb/contracts";
+import { FPC_SYSTEM_ID, type MyStanding } from "@hb/contracts";
 import { useEffect, useRef, useState } from "react";
 import { haptic } from "../../lib/haptics";
 import {
@@ -69,6 +69,7 @@ export function sealOf({
   // can yet. Anyone else with its link sees it 未开放: its 开 there, faded.
   const draft = activity.draft;
   const preview = draft && author;
+  const sponsor = author && activity.points?.id === FPC_SYSTEM_ID;
   const seal = sealGlyphs;
   // 开奖中 is the draw's last step, not its end: the cover stays red and
   // its seal turns until the result comes (开奖证明, 05 §7).
@@ -98,7 +99,7 @@ export function sealOf({
       ? "muted"
       : spinning
         ? "pending"
-        : cooldown || draft || paused || settledEmpty
+        : cooldown || draft || paused || settledEmpty || sponsor
           ? "disabled"
           : "idle";
   const hint =
@@ -110,35 +111,37 @@ export function sealOf({
           : activity.scheduledOpenAt !== undefined
             ? `${openingLabel(activity.scheduledOpenAt)} 开放`
             : `还没开放，开放后才能${verb}`
-        : paused
-          ? fundsPaused
-            ? `红包作者的商户余额不足，暂停${verb}`
-            : "判定器连续出错，暂停领取"
-          : settledEmpty
-            ? "已经结算了，没有领到"
-            : spinning
-              ? code
-                ? "正在判定…"
-                : queue && queue.ahead > 0
-                  ? `排队中，前面还有 ${queue.ahead} 人${
-                      queue.seconds ? `，大约 ${queue.seconds} 秒` : ""
-                    }`
-                  : waiting
-                    ? "领取中，马上就好"
-                    : "正在确认…"
-              : gate === "login"
-                ? `登录后${verb}`
-                : retry
-                  ? `点「${glyph}」重试原提交`
-                  : code && standing
-                    ? `点「${glyph}」接着玩`
-                    : code
-                      ? `点「${glyph}」，输入后提交，由判定器判定`
-                      : activity.participation === "password"
-                        ? `点「${glyph}」，输入口令${verb}`
-                        : `点「${glyph}」${verb}`;
+        : sponsor
+          ? "你是发起人，分享给好友领取"
+          : paused
+            ? fundsPaused
+              ? `红包作者的商户余额不足，暂停${verb}`
+              : "判定器连续出错，暂停领取"
+            : settledEmpty
+              ? "已经结算了，没有领到"
+              : spinning
+                ? code
+                  ? "正在判定…"
+                  : queue && queue.ahead > 0
+                    ? `排队中，前面还有 ${queue.ahead} 人${
+                        queue.seconds ? `，大约 ${queue.seconds} 秒` : ""
+                      }`
+                    : waiting
+                      ? "领取中，马上就好"
+                      : "正在确认…"
+                : gate === "login"
+                  ? `登录后${verb}`
+                  : retry
+                    ? `点「${glyph}」重试原提交`
+                    : code && standing
+                      ? `点「${glyph}」接着玩`
+                      : code
+                        ? `点「${glyph}」，输入后提交，由判定器判定`
+                        : activity.participation === "password"
+                          ? `点「${glyph}」，输入口令${verb}`
+                          : `点「${glyph}」${verb}`;
   const sealLabel =
-    phase === "ended" || draft || paused || settledEmpty
+    phase === "ended" || draft || paused || settledEmpty || sponsor
       ? hint
       : gate === "login"
         ? "登录"

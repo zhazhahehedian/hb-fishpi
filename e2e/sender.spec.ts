@@ -130,7 +130,7 @@ test.describe("红包作者的页面", () => {
     await mockSession(page, author);
     await mockActivity(page);
     await openApp(page, `/🧧/${code}/📊`);
-    await expect(page).toHaveTitle("尝试统计 · 周末红包 · lafish的红包站");
+    await expect(page).toHaveTitle("尝试统计 · 周末红包 · 鱼排红包");
     await expect(page.getByText("4 次", { exact: true })).toBeVisible();
     await expect(page.getByText("25%")).toBeVisible();
     await expect(page.getByText("未命中 3 次")).toBeVisible();

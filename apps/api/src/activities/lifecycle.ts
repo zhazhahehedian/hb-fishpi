@@ -1,4 +1,4 @@
-import { ARCHIVE_DELAY_MS } from "@hb/contracts";
+import { ARCHIVE_DELAY_MS, FPC_SYSTEM_ID } from "@hb/contracts";
 import { refundStatement } from "../balance/hongbao";
 import type { ApiBindings } from "../env";
 import { settleEnded } from "../judge/ledger";
@@ -77,16 +77,17 @@ export async function endActivity(
           .first<{ pausedAt: number | null; pending: number }>()
       : null;
   const paused = (code?.pausedAt ?? null) !== null;
-  if (!paused && (row.claimedCount !== 0 || row.registeredCount !== 0))
+  const fpc = row.pointsSystemId === FPC_SYSTEM_ID;
+  if (!paused && !fpc && (row.claimedCount !== 0 || row.registeredCount !== 0))
     invalidActivity("已有人领取或报名，不能提前结束");
-  if (!paused && (code?.pending ?? 0) !== 0)
+  if (!paused && !fpc && (code?.pending ?? 0) !== 0)
     invalidActivity("已经有人有待结算的奖励，不能提前结束。");
   try {
     await env.DB.batch([
       activityWriteGuard(env.DB, activityId, authorId, version),
       env.DB.prepare(`UPDATE activities SET
       version = CASE WHEN author_id = ? AND version = ? AND reward_type = 'ldc' AND deleted_at IS NULL
-        AND ((claimed_count = 0 AND registered_count = 0
+        AND (points_system_id='${FPC_SYSTEM_ID}' OR (claimed_count = 0 AND registered_count = 0
             AND NOT EXISTS(SELECT 1 FROM activity_code WHERE activity_id = activities.id AND pending_minor != 0))
           OR EXISTS(SELECT 1 FROM activity_code WHERE activity_id = activities.id AND paused_at IS NOT NULL))
         AND opened_at IS NOT NULL AND ended_at IS NULL AND deadline > ${databaseNow}
@@ -102,6 +103,7 @@ export async function endActivity(
     }
     if (
       !paused &&
+      !fpc &&
       (current.claimedCount !== 0 || current.registeredCount !== 0)
     )
       invalidActivity("已有人领取或报名，不能提前结束");

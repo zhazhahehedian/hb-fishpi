@@ -26,7 +26,11 @@ function migrationHash(migration) {
 
 // Older local experience databases predate a migration ledger. Recognize their
 // entire schema against real migration checkpoints before recording a baseline.
-export async function applyLocalMigrations(database, migrations) {
+export async function applyLocalMigrations(
+  database,
+  migrations,
+  fixtureSchema,
+) {
   const reference = new DatabaseSync(":memory:");
   const checkpoints = [schemaKey([])];
   try {
@@ -39,7 +43,11 @@ export async function applyLocalMigrations(database, migrations) {
   } finally {
     reference.close();
   }
-  const actual = schemaKey((await database.prepare(schemaQuery).all()).results);
+  const actual = schemaKey(
+    (await database.prepare(schemaQuery).all()).results.filter(
+      (row) => !fixtureSchema || row.sql !== fixtureSchema,
+    ),
+  );
   const hasLedger = await database
     .prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name=?")
     .bind(ledger)

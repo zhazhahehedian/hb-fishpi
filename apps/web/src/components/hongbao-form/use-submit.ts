@@ -247,6 +247,10 @@ export function useSubmit({
     pending: Pending,
     open: boolean,
   ) => {
+    if (user.fishpiId && open && saved.status === "draft") {
+      goTo(saved, "activity");
+      return;
+    }
     // 保存并定时 (scheduled-opening §1): timed, then its 红包 page.
     if (open && saved.status === "draft" && scheduleAt !== null) {
       setScheduling(true);
