@@ -1,100 +1,85 @@
-# lafish的红包站
+# 鱼排红包站（hb-fishpi）
 
-LINUX DO 社区的口令红包站（原名“解meme”）。红包作者设好口令、金额和领取规则，大家在帖子里找口令来领；钱由 LINUX DO Credit（LDC）直接发到领取者的账户。线上地址：<https://hb.lafi.sh>。
+面向摸鱼派（FishPi）社区的互动红包与小游戏平台，基于开源项目 [LeUKi/hb](https://github.com/LeUKi/hb) 改造，接入了 **FishPi OpenID 登录**、**FPC 积分收银台出资/发奖**，以及结合 [LeUKi/kddb](https://github.com/LeUKi/kddb) 改造的多人实时挖宝玩法 **「矿洞夺宝」**。
 
-## 功能
+- 线上地址：<https://hb.sn0w.icu>
+- 详细接入与运维记录：[docs/fishpi.md](docs/fishpi.md)
 
-- **红包**：口令红包或无需口令；固定均分、拼手气、自定义金额、限时开奖；关联社区帖子、加入红包广场、领取范围（信任等级任意组合或指定的人）、领取前人机验证。
-- **付款**：红包作者配好自己的 LDC 商户，领取后自动发放；结果不明时先查原单，不会重复付款。
-- **🐟额**：站内余额，转入、转出、转账、PLUS 邀请和开放接口；🐟额也能用来发红包。
-- **排行榜**：发出和领到两个榜，近 7 天或全部；领到榜默认匿名，每个人可以自己选显示不显示。
-- **开奖证明**：限时开奖用 drand 的公开随机数，拼手气在开放时封存顺序，任何人都能自己验证。
-- **网站管理**：站长用的后台，管统计、设置、付款和🐟额。
+## 相对上游的主要改造
 
-## 技术栈
+- **鱼排身份接入**：只申请 `profile.read`，以 `fishpi` + 数字 OID 作为联合身份，改名不重复领，不保存上游令牌（[`apps/api/src/fishpi/openid.ts`](apps/api/src/fishpi/openid.ts)、[`apps/api/src/auth/oauth.ts`](apps/api/src/auth/oauth.ts)）。
+- **FPC 整数积分收银台与发奖**：接入 `credit.yuis.cc` 商户下单、异步通知验签、防重放与单向发分租约；通过数据库迁移 [`0079`](apps/api/migrations/0079_fishpi_orders.sql)–[`0082`](apps/api/migrations/0082_fishpi_mine_public.sql) 的触发器强制保证发分总额不超过实付额度、收到退款信号立即冻结新发放（[`apps/api/src/fishpi/credit.ts`](apps/api/src/fishpi/credit.ts)、[`apps/api/src/fishpi/orders.ts`](apps/api/src/fishpi/orders.ts)、[`apps/api/src/points/funding.ts`](apps/api/src/points/funding.ts)）。
+- **矿洞夺宝深度适配**：
+  - 使用绑定红包 ID 与开放时间的 P-256 签名 `kd4` 凭证，防止跨红包或同毫秒重放（[`deploy/fishpi/mine-judge.mjs`](deploy/fishpi/mine-judge.mjs)）。
+  - **0.1 FPC 局内粒度 + 两层确定性概率取整**：在不改动整数 FPC 发分协议的前提下，局内按 `0.1 FPC` 精细记分并结合饱和有效次数公式自动校准单价（默认 500 FPC / 20 人 / 初始 99 镐 / 3 秒间隔 / 60 秒苦力怕）；局内百分比扣分（TNT、末影水晶、中毒、苦力怕、监守者）与最终整数结算尾数均使用同种子可重放的概率取整，且严格保证总签发永不超发。
+  - **分级开放开关（`FISHPI_MINE_SCOPE`）**：支持 `self`（仅管理员验收）、`group`（管理员出资群测）与 `public`（全社区登录用户均可发包，含发起人在内的所有社区用户均可挖矿领取，公开矿洞进入广场）。
+- **单机一体化运行**：通过 [`deploy/fishpi/checkout-server.mjs`](deploy/fishpi/checkout-server.mjs) 在单机回环地址拉起 Web、API、Game 三个 Miniflare Worker（含 D1、Durable Objects 与队列），配合 Caddy 反代与严格路由白名单提供服务，免去公网多服务编排。
 
-| 部分 | 用到的 |
-|---|---|
-| 网页 `apps/web` | React、Vite、TanStack Router / Query、Jotai、Tailwind CSS、Motion；跑在 Cloudflare Workers 上，`/api` 经 Service Binding 转给 API |
-| 接口 `apps/api` | Hono、Cloudflare Workers、D1（Drizzle）、Durable Objects、Queues、Cron |
-| 共享契约 `packages/contracts` | Zod：前后端共用的校验、数据类型和输入上限 |
-| 测试 | Vitest（Workers 测试池）、Playwright |
+## 目录结构
 
+```text
+apps/web            网页与网关 Worker（React、Vite、TanStack Router/Query、Jotai、Tailwind）
+apps/api            接口 Worker、鱼排适配与 D1 迁移（apps/api/migrations）
+packages/contracts  前后端共享 Zod 契约与金额工具
+deploy/fishpi       单机生产/验收入口、systemd 单元、Caddy 配置与矿洞判定器/规则打包插件
+kit                 附带网页与代码判定红包开发包（含独立游戏示例 kit/examples/game-service）
+e2e                 Playwright 端到端与鱼排/矿洞验收测试
+scripts             本地开发与运维脚本
+docs                设计文档与鱼排接入记录（docs/fishpi.md）
 ```
-apps/web            网页与网关 Worker
-apps/api            接口 Worker、数据库迁移（apps/api/migrations）
-packages/contracts  共享契约
-e2e                 浏览器测试（e2e/full-app 是完整应用测试）
-scripts             本地工具、发布与运维脚本
-docs                设计与规格
-```
 
-## 本地开发
+## 本地开发与试玩
 
-需要 Bun 1.3.13（见 `.bun-version`）和 Node 22.20.0（见 `.node-version`）。
+需要 **Bun 1.3.13**（见 `.bun-version`）和 **Node 22.20.0**（见 `.node-version`）。
 
 ```bash
 bun install --frozen-lockfile
-bun run dev
 ```
 
-打开 <http://127.0.0.1:5173>。匿名浏览不需要任何配置。要登录，把 `apps/api/.dev.vars.example` 复制成 `apps/api/.dev.vars`，填上 LINUX DO Connect 的 `CONNECT_CLIENT_ID`、`CONNECT_CLIENT_SECRET` 和加密密钥（示例文件里有说明），Connect 里登记的回调是 `http://127.0.0.1:5173/api/auth/callback`。改了配置要重启开发服务。
+### 1. 鱼排本地沙箱模式（无需真实凭据）
 
-不想接真实 Connect 和 LDC 时，用完整应用环境：
-
-```bash
-bun run dev:full-app
+```powershell
+# Windows（自动使用仓库本地工具链）
+pwsh -File scripts/dev-local.ps1
 ```
 
-它启动真实的网页、接口、D1、DO 和队列，登录和 LDC 换成本地替身，从 <http://127.0.0.1:4195/__local/full-app> 选本地账号进入。`bun run dev:seed` 会在本地加一个虚拟作者和几种红包，方便试领取。
+打开 <http://127.0.0.1:4215/__local/full-app> 选择模拟鱼排账号登录，可完整体验出资、领取、对账与退款流程。加 `-Legacy` 可切回原站 4195 端口。
 
-## 常用命令
+### 2. 联调矿洞夺宝
 
-| 命令 | 用途 |
-|---|---|
-| `bun run dev` | 启动前后端开发服务 |
-| `bun run dev:full-app` | 完整应用环境（本地替身代替 Connect 和 LDC） |
-| `bun run dev:seed` | 本地加虚拟作者和红包 |
-| `bun run lint` / `bun run format` | Biome 检查 / 自动修复 |
-| `bun run typecheck` | 类型检查 |
-| `bun run test` | 工具、契约和接口测试（用这个，不要用 `bun test`） |
-| `bun run test:e2e` | 浏览器测试（模拟接口） |
-| `bun run test:e2e:full-app` | 完整应用的浏览器测试 |
-| `bun run check` | 以上全部，再加构建；提交前跑这个 |
-| `bun run db:generate` | 从 Drizzle schema 生成迁移 |
-| `bun run db:migrate:local` | 只应用本地 D1 迁移 |
+将改造后的游戏仓库 `kddb-fishpi` 放在本仓库同级目录（`../kddb-fishpi`），在游戏仓库根目录与 `page/frontend` 各执行一次 `npm ci` 后运行：
 
-第一次跑浏览器测试前先装 Chromium：
-
-```bash
-bunx playwright install chromium
+```powershell
+pwsh -File scripts/dev-local.ps1 -Mine
 ```
 
-本地调试定时任务：开发服务开着时，
+会同时启动 `4255` 红包站与 `8795` 游戏站。如需启用 Minecraft 1.21.4 原版贴图与音效，请按上游 `kddb` 的 `docs/MINECRAFT_ASSETS.md` 在游戏仓库运行 `npm run assets`（需 `ffmpeg`）从官方源拉取校验，本仓库不直接分发 Mojang 美术与音频素材。
 
-```bash
-curl --fail -X POST 'http://127.0.0.1:5173/cdn-cgi/local/explorer/api/local/scheduled?worker=hb-api' -H 'Content-Type: application/json' --data '{"cron":"*/5 * * * *"}'
-```
+## 常用测试与检查命令
 
-## 文档
+| 命令 | 说明 |
+| --- | --- |
+| `bun run typecheck` | 全仓 TypeScript 类型检查（含 contracts 构建与 Worker 类型生成） |
+| `bun run lint` / `bun run format` | Biome 代码检查 / 格式化 |
+| `bun run --cwd apps/api test test/fishpi.test.ts test/fishpi-checkout.test.ts` | 鱼排登录、收银台、发分与 `public` 矿洞模式 API 单测 |
+| `bun run test:e2e:fishpi` | 鱼排红包流程端到端浏览器验收 |
+| `bun run test:e2e:kddb` | 矿洞夺宝双人实玩与异常路径端到端验收 |
 
-- [DESIGN.md](DESIGN.md)：设计入口。
-- [外观重构](docs/redesign/README.md)：现行的界面与交互规范（八篇）。
-- [业务规格 v1](docs/business-spec-v1.md)、[一期技术方案](docs/technical-design-phase-1.md)：业务规则和技术方案的基线。
-- [🐟额](docs/balance-design.md)、[开奖证明](docs/draw-proof-design.md)、[领取范围](docs/claim-scope-design.md)、[排行榜](docs/leaderboard-design.md)、[震动反馈](docs/haptics-design.md)：各个功能的设计。
-- [代码判定红包](docs/programmable-hongbao-design.md)：红包作者写代码判定谁领多少，设计、协议和调研。
-- [判定器复用与判定器广场](docs/judge-square-design.md)：参数表单、站长精选和判定器广场，讨论中。
-- [定时开放](docs/scheduled-opening-design.md)：设好时间自动开放，设计已定，还没做。
-- [本地模拟付款与故障恢复](docs/local-payment-operations.md)：本地怎么模拟付款和各种故障。
-- [管理员后台](docs/admin-operations.md)、[D1 迁往亚太](docs/d1-apac-migration.md)、[动态活动图片](docs/activity-images.md)。
-- [历史修订记录](docs/design-history.md)、[原型指南](docs/visual-prototype.md)：旧界面时期的记录。
+## 欢迎共建与接入新小游戏
 
-文档先于代码：改功能前先改对应的设计文档。
+这个红包平台的底座原生支持「**附带网页 + 代码判定器**」架构，**矿洞夺宝**只是第一个接入的互动小游戏。非常欢迎摸鱼派的开发者查看改造方式、提 Issue / PR，或者一起接入更多新小游戏（例如扫雷、翻牌配对、接龙、抽奖转盘等）：
 
-## 发布
+- 架构与开发指南：[kit/AGENTS.md](kit/AGENTS.md)、[docs/kit-game-guide-design.md](docs/kit-game-guide-design.md)、[docs/programmable-hongbao-design.md](docs/programmable-hongbao-design.md)
+- 独立小游戏服务端模板：[kit/examples/game-service](kit/examples/game-service)
+- 鱼排接入边界与单机部署说明：[docs/fishpi.md](docs/fishpi.md)
 
-预发布和生产由站长发布：`scripts/release.ts` 等脚本需要 Cloudflare 凭证，生产还有暂停、备份、迁移的固定流程。生产的运维记录、发布记录和验收证据不在这个仓库里。
+基本接入思路很简单：
+1. 小游戏前端通过附带网页 SDK（`hb.ready` / `hb.identity` / `hb.submit`）向红包站换取签名身份；
+2. 游戏服务端维护房间状态并计算玩家得分，结算时用私钥签发绑定红包 ID、开放时间、用户 ID 与整数 FPC 金额的凭证；
+3. 红包站内的判定器只需验证凭证签名与归属，由平台统一走防超发账本与鱼排发分队列发放积分。
 
-## 许可证
+## 致谢与许可证
 
-[GNU Affero General Public License v3.0 或更高版本](LICENSE)（AGPL-3.0-or-later）。
+- **上游项目**：诚挚感谢 [LeUKi/hb](https://github.com/LeUKi/hb) 与 [LeUKi/kddb](https://github.com/LeUKi/kddb) 提供的优秀开源底座与游戏设计。
+- **版权声明**：本项目与 Mojang、Microsoft 及 Minecraft 无官方关联；仓库代码不包含任何 Minecraft 原版素材文件。
+- **开源协议**：沿用上游 [GNU Affero General Public License v3.0 或更高版本](LICENSE)（AGPL-3.0-or-later）。
