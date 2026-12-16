@@ -40,7 +40,7 @@ export function mineScope(env: ApiBindings) {
   return checkout(env) &&
     allowedFishpiCodeJudgeId(env) &&
     /^[1-9]\d{0,14}$/.test(env.ADMIN_FISHPI_IDS ?? "") &&
-    (scope === "self" || scope === "group")
+    (scope === "self" || scope === "group" || scope === "public")
     ? scope
     : null;
 }
@@ -52,24 +52,37 @@ export async function requireMinePlayer(
 ) {
   const scope = mineScope(env);
   if (!scope) return requireSandbox(env);
-  const eligible = await env.DB.prepare(`SELECT 1 FROM fishpi_orders o
-    JOIN activities a ON a.id=o.activity_id JOIN activity_code c ON c.activity_id=a.id
-    JOIN users u ON u.id=? AND u.provider='fishpi' AND u.active=1
-      AND length(u.external_id) BETWEEN 1 AND 15
-    WHERE o.activity_id=? AND o.app_id=? AND o.mine_scope=? AND o.payer_oid=?
-      AND o.status='funded' AND o.refund_notified_at IS NULL AND o.payee_minor=0
-      AND a.participation_mode='code' AND c.judge_id=?
-      AND ((o.mine_scope='self' AND u.id=a.author_id AND u.external_id=o.payer_oid)
-        OR (o.mine_scope='group' AND u.id!=a.author_id))`)
-    .bind(
-      userId,
-      id,
-      env.FISHPI_APP_ID,
-      scope,
-      env.ADMIN_FISHPI_IDS,
-      allowedFishpiCodeJudgeId(env),
-    )
-    .first();
+  const eligible =
+    scope === "public"
+      ? await env.DB.prepare(`SELECT 1 FROM fishpi_orders o
+          JOIN activities a ON a.id=o.activity_id JOIN activity_code c ON c.activity_id=a.id
+          JOIN users author ON author.id=a.author_id AND author.provider='fishpi'
+            AND author.external_id=o.payer_oid
+          JOIN users u ON u.id=? AND u.provider='fishpi' AND u.active=1
+            AND length(u.external_id) BETWEEN 1 AND 15
+          WHERE o.activity_id=? AND o.app_id=? AND o.mine_scope IN ('public','group')
+            AND o.status='funded' AND o.refund_notified_at IS NULL AND o.payee_minor=0
+            AND a.participation_mode='code' AND c.judge_id=?`)
+          .bind(userId, id, env.FISHPI_APP_ID, allowedFishpiCodeJudgeId(env))
+          .first()
+      : await env.DB.prepare(`SELECT 1 FROM fishpi_orders o
+          JOIN activities a ON a.id=o.activity_id JOIN activity_code c ON c.activity_id=a.id
+          JOIN users u ON u.id=? AND u.provider='fishpi' AND u.active=1
+            AND length(u.external_id) BETWEEN 1 AND 15
+          WHERE o.activity_id=? AND o.app_id=? AND o.mine_scope=? AND o.payer_oid=?
+            AND o.status='funded' AND o.refund_notified_at IS NULL AND o.payee_minor=0
+            AND a.participation_mode='code' AND c.judge_id=?
+            AND ((o.mine_scope='self' AND u.id=a.author_id AND u.external_id=o.payer_oid)
+              OR (o.mine_scope='group' AND u.id!=a.author_id))`)
+          .bind(
+            userId,
+            id,
+            env.FISHPI_APP_ID,
+            scope,
+            env.ADMIN_FISHPI_IDS,
+            allowedFishpiCodeJudgeId(env),
+          )
+          .first();
   if (!eligible)
     throw new ActivityError(
       403,
@@ -280,9 +293,9 @@ export async function acceptPayment(env: ApiBindings, params: URLSearchParams) {
     return order.payee_minor === null || order.payee_minor === payee;
   const result = await env.DB.prepare(
     `UPDATE fishpi_orders SET payee_minor=?1,updated_at=?2,
-      status=CASE WHEN mine_scope IN ('self','group') AND app_id IS NOT NULL AND ?1=0
+      status=CASE WHEN mine_scope IN ('self','group','public') AND app_id IS NOT NULL AND ?1=0
         AND refund_notified_at IS NULL THEN 'funded' ELSE 'paid' END,
-      allocated=CASE WHEN mine_scope IN ('self','group') AND app_id IS NOT NULL AND ?1=0
+      allocated=CASE WHEN mine_scope IN ('self','group','public') AND app_id IS NOT NULL AND ?1=0
         AND refund_notified_at IS NULL THEN amount ELSE 0 END
       WHERE activity_id=?3 AND status='pending' AND (mine_scope IS NULL OR EXISTS(
         SELECT 1 FROM activities a JOIN users u ON u.id=a.author_id
@@ -350,7 +363,7 @@ export async function issue(env: ApiBindings, row: PointsPaymentRow) {
             AND u.provider='fishpi' AND u.external_id=points_payments.recipient_external_id
             AND u.username=points_payments.recipient_username)
           AND EXISTS(SELECT 1 FROM fishpi_orders o WHERE o.activity_id=points_payments.activity_id
-            AND o.app_id=? AND o.mine_scope=? AND o.status='funded' AND o.payee_minor=0
+            AND o.app_id=? AND (o.mine_scope=? OR (?='public' AND o.mine_scope='group')) AND o.status='funded' AND o.payee_minor=0
             AND o.refund_notified_at IS NULL AND o.allocated=o.amount AND o.refunded=0
             AND (SELECT SUM(amount_minor) FROM points_payments WHERE activity_id=o.activity_id)<=o.allocated)`)
           .bind(
@@ -365,6 +378,7 @@ export async function issue(env: ApiBindings, row: PointsPaymentRow) {
             row.amount_minor,
             FPC_SYSTEM_ID,
             env.FISHPI_APP_ID,
+            live,
             live,
           )
           .run();

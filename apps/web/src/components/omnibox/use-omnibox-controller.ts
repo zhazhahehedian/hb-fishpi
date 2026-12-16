@@ -972,6 +972,7 @@ export function useOmniboxController() {
       if (
         activity.points?.id === FPC_SYSTEM_ID &&
         account.fishpiMineScope !== "self" &&
+        account.fishpiMineScope !== "public" &&
         ownOf(activityId, account.id)
       )
         return notJudged("error", { message: "发起人不能领取自己的鱼排红包" });

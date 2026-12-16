@@ -575,6 +575,13 @@
       "when": 1797408539453,
       "tag": "0081_fishpi_mine",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1797425000000,
+      "tag": "0082_fishpi_mine_public",
+      "breakpoints": true
     }
   ]
 }

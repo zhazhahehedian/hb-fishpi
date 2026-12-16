@@ -91,19 +91,30 @@ export async function pointsOpeningProblem(
   if (system.id === FPC_SYSTEM_ID) {
     const scope = mineScope(env);
     if (!scope) requireSandbox(env);
-    const paid = await env.DB.prepare(
-      `SELECT 1 FROM fishpi_orders WHERE activity_id=? AND app_id IS ? AND mine_scope IS ?
-        AND allocated=? AND status='funded' AND refund_notified_at IS NULL
-        AND (app_id IS NULL OR (payer_oid=? AND payee_minor=0))`,
-    )
-      .bind(
-        activity.id,
-        scope ? env.FISHPI_APP_ID : null,
-        scope,
-        pool,
-        env.ADMIN_FISHPI_IDS ?? null,
-      )
-      .first();
+    const paid =
+      scope === "public"
+        ? await env.DB.prepare(
+            `SELECT 1 FROM fishpi_orders o
+              JOIN users u ON u.id=? AND u.provider='fishpi' AND u.external_id=o.payer_oid
+              WHERE o.activity_id=? AND o.app_id=? AND o.mine_scope IN ('public','group')
+                AND o.allocated=? AND o.status='funded' AND o.refund_notified_at IS NULL
+                AND o.payee_minor=0`,
+          )
+            .bind(activity.authorId, activity.id, env.FISHPI_APP_ID, pool)
+            .first()
+        : await env.DB.prepare(
+            `SELECT 1 FROM fishpi_orders WHERE activity_id=? AND app_id IS ? AND mine_scope IS ?
+              AND allocated=? AND status='funded' AND refund_notified_at IS NULL
+              AND (app_id IS NULL OR (payer_oid=? AND payee_minor=0))`,
+          )
+            .bind(
+              activity.id,
+              scope ? env.FISHPI_APP_ID : null,
+              scope,
+              pool,
+              env.ADMIN_FISHPI_IDS ?? null,
+            )
+            .first();
     return paid ? null : "请先在红包页支付并确认鱼排积分奖池";
   }
   const [balance, elsewhere] = await Promise.all([

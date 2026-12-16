@@ -289,7 +289,8 @@ export async function admitClaim(
   assertParticipationMode(activity, mode);
   if (activity.pointsSystemId === FPC_SYSTEM_ID) {
     await requireMinePlayer(env, activityId, userId);
-    if (activity.authorId === userId && mineScope(env) !== "self")
+    const scope = mineScope(env);
+    if (activity.authorId === userId && scope !== "self" && scope !== "public")
       throw new ActivityError(
         403,
         "FPC_SELF_CLAIM",

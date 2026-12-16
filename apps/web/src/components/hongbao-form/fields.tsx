@@ -554,8 +554,8 @@ export function FundingChoice({
             ? "鱼排积分 · FPC（本地模拟）。保存后由你支付奖池，参与者免费领取。结束后可退回未发积分。"
             : user.fishpiMineScope
               ? user.fishpiCheckoutLimit
-                ? `${user.fishpiMineScope === "self" ? "仅本人可挖矿领取" : "其他鱼排用户可凭链接免费领取"}，每单上限 ${user.fishpiCheckoutLimit} FPC。支付会扣除真实积分，余款暂不自动退回。`
-                : "矿洞内测暂未向你开放出资。"
+                ? `${user.fishpiMineScope === "self" ? "仅本人可挖矿领取" : user.fishpiMineScope === "public" ? "所有鱼排用户（含发起人）均可免费挖矿领取" : "其他鱼排用户可凭链接免费领取"}，每单上限 ${user.fishpiCheckoutLimit} FPC。支付会扣除真实积分，余款暂不自动退回。`
+                : "矿洞出资暂未向你开放。"
               : user.fishpiCheckoutLimit > 0
                 ? `鱼排收银台联调，每单上限 ${user.fishpiCheckoutLimit} FPC。会扣除真实积分，暂不开放领取或退款。`
                 : "鱼排收银台暂未向你开放。目前只能保存草稿。"}

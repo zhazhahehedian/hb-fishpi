@@ -8,7 +8,7 @@ import { Button } from "../ui/button";
 type Pool = {
   checkout?: {
     limit: number;
-    mine?: "self" | "group" | null;
+    mine?: "self" | "group" | "public" | null;
     merchantNo?: string;
     orderNo?: string;
     expiresAt?: number;
@@ -50,9 +50,11 @@ function checkoutMessage(pool: Pool, checkout: NonNullable<Pool["checkout"]>) {
     ? "等待鱼排支付通知。如已付款，请勿重复支付。"
     : checkout.mine === "self"
       ? "仅你可以挖矿，领取后积分会发回你的鱼排账号。"
-      : checkout.mine === "group"
-        ? "开放后其他鱼排用户可凭链接挖矿，发起人不能领取。"
-        : "仅供管理员验证下单和支付通知。";
+      : checkout.mine === "public"
+        ? "开放后所有鱼排用户（含发起人）均可参与挖矿领取，每人限领一次。"
+        : checkout.mine === "group"
+          ? "开放后其他鱼排用户可凭链接挖矿，发起人不能领取。"
+          : "仅供管理员验证下单和支付通知。";
 }
 
 export function FishpiPool({

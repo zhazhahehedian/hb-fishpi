@@ -8,8 +8,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createActivity, openActivity } from "../src/activities/service";
 import { app } from "../src/app";
 import { hashSessionToken } from "../src/auth/session";
-import { cashierUrl, checkout, credit } from "../src/fishpi/credit";
+import {
+  cashierUrl,
+  checkout,
+  credit,
+  requireMinePlayer,
+} from "../src/fishpi/credit";
 import { epaySignature } from "../src/payments/real-protocol";
+import { pointsOpeningProblem } from "../src/points/funding";
+import { ownedActivity } from "../src/activities/storage";
 
 const origin = "https://hb.sn0w.icu";
 const payer = "1782119519493";
@@ -345,5 +352,129 @@ describe("FishPi merchant checkout with the network stubbed", () => {
     expect(body.checkout.url).toBeNull();
     expect((await notify(body.checkout.merchantNo)).status).toBe(200);
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows any signed-in FishPi user to fund, open and self-play a public mine", async () => {
+    const judgeId = "f154b100-6d69-4e65-8000-000000000001";
+    const publicEnv = {
+      ...config,
+      FISHPI_CODE_JUDGE_ID: judgeId,
+      FISHPI_MINE_SCOPE: "public",
+    };
+    const token = crypto.randomUUID();
+    const cookie = `hb_session_fishpi=${token}`;
+    const now = Date.now();
+    const seed = (env as typeof env & { TEST_FISHPI_SEED: string })
+      .TEST_FISHPI_SEED;
+    await env.DB.batch([
+      ...seed
+        .split(";")
+        .filter((s) => s.trim())
+        .map((s) => env.DB.prepare(s)),
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO users(id,provider,external_id,username,display_name,created_at,updated_at) VALUES('sender','fishpi',?,'sender','作者',1,1)",
+      ).bind(payer),
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO users(id,provider,external_id,username,display_name,created_at,updated_at) VALUES('member','fishpi','2026000001','member','社区发起人',1,1)",
+      ),
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO users(id,provider,external_id,username,display_name,created_at,updated_at) VALUES('guest','fishpi','2026000002','guest','社区玩家',1,1)",
+      ),
+      env.DB.prepare(
+        "INSERT INTO sessions(token_hash,user_id,csrf_token,created_at,expires_at,last_seen_at) VALUES(?,'member','csrf',?,?,?)",
+      ).bind(await hashSessionToken(token), now, now + 60000, now),
+      env.DB.prepare(
+        "INSERT INTO judge_checks (id, user_id, protocol, fingerprint, tests_digest, passed, kind, created_at, finished_at) VALUES (?, 'sender', 5, ?, ?, 1, 'deploy', ?, ?)",
+      ).bind(crypto.randomUUID(), "a".repeat(64), "b".repeat(64), now, now),
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO judges(id,author_id,name,description,code_public,featurable,created_at,updated_at) VALUES(?,'sender','矿洞夺宝','mine','always',1,?,?)",
+      ).bind(judgeId, now, now),
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO judge_versions(judge_id,n,fingerprint,code_ciphertext,protocol,tests_ciphertext,tests_digest,passed,declarations,deployed_at,checked_at)
+         VALUES(?,1,?,'code',5,'tests',?,1,?,?,?)`,
+      ).bind(
+        judgeId,
+        "a".repeat(64),
+        "b".repeat(64),
+        JSON.stringify({ meta: { points: true }, params: [], hongbao: null, check: false }),
+        now,
+        now,
+      ),
+      env.DB.prepare(
+        "UPDATE judges SET listed_at=? WHERE id=?",
+      ).bind(now, judgeId),
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO judge_features(judge_id,n,position,created_by,created_at,updated_at) VALUES(?,1,0,'sender',?,?)",
+      ).bind(judgeId, now, now),
+    ]);
+    const sessionRes = await app.request(
+      `${origin}/api/session`,
+      { headers: { cookie } },
+      publicEnv,
+    );
+    const sessionBody = await sessionRes.json<{
+      user: { fishpiMineScope: string; fishpiCheckoutLimit: number };
+    }>();
+    expect(sessionBody.user.fishpiMineScope).toBe("public");
+    expect(sessionBody.user.fishpiCheckoutLimit).toBe(10);
+
+    const activityId = crypto.randomUUID();
+    const cfg = JSON.stringify({
+      ...emptyActivityInput(),
+      title: "社区公开矿洞",
+      funding: "points",
+      pointsSystemId: FPC_SYSTEM_ID,
+      participationMode: "code",
+      pageUrl: `${origin}/v3/`,
+      deadline: { mode: "duration", value: 1, unit: "days" },
+      money: { mode: "code", totalAmount: "10.00" },
+    });
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO activities(id,author_id,creation_request_id,creation_digest,title,reward_type,participation_mode,payment_mode,funding,points_system_id,force_dedicated,join_square,allocation,config,total_count,version,created_at,updated_at)
+         VALUES(?,'member',?,'digest','社区公开矿洞','ldc','code','simulation','points',?,1,1,'sequential',?,0,1,?,?)`,
+      ).bind(activityId, crypto.randomUUID(), FPC_SYSTEM_ID, cfg, now, now),
+      env.DB.prepare(
+        `INSERT INTO activity_code(activity_id,protocol,prompt,fingerprint,code_ciphertext,tests_ciphertext,tests_digest,min_each_minor,judge_id,judge_version,created_at,updated_at)
+         VALUES(?,5,'挖宝',?,'code','tests',?,1,?,1,?,?)`,
+      ).bind(activityId, "a".repeat(64), "b".repeat(64), judgeId, now, now),
+    ]);
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(receipt());
+    const payRes = await app.request(
+      `${origin}/api/me/activities/${activityId}/fpc/pay?version=1`,
+      { method: "POST", headers: { cookie, origin, "X-CSRF-Token": "csrf" } },
+      publicEnv,
+    );
+    expect(payRes.status).toBe(200);
+    const payBody = await payRes.json<{
+      checkout: { merchantNo: string; url: string | null; mine: string };
+    }>();
+    expect(payBody.checkout.mine).toBe("public");
+    expect(payBody.checkout.url).toBe(url);
+
+    const notifyRes = await notify(
+      payBody.checkout.merchantNo,
+      { payee_amount: "0.00" },
+      publicEnv,
+    );
+    expect(notifyRes.status).toBe(200);
+    const row = await ownedActivity(publicEnv, activityId, "member");
+    expect(await pointsOpeningProblem(publicEnv, row)).toBeNull();
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE activity_code SET seed_commitment=?,seed_ciphertext='seed' WHERE activity_id=?",
+      ).bind("c".repeat(64), activityId),
+      env.DB.prepare("UPDATE activities SET opened_at=? WHERE id=?").bind(
+        now,
+        activityId,
+      ),
+    ]);
+
+    await expect(
+      requireMinePlayer(publicEnv, activityId, "member"),
+    ).resolves.toBeUndefined();
+    await expect(
+      requireMinePlayer(publicEnv, activityId, "guest"),
+    ).resolves.toBeUndefined();
   });
 });

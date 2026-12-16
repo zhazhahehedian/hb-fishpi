@@ -128,7 +128,7 @@ async function list(
     scheduled ? upcoming() : discoverable(Date.now()),
     filter,
     env.AUTH_PROVIDER === "fishpi"
-      ? sql`NOT EXISTS (SELECT 1 FROM fishpi_orders o WHERE o.activity_id=${activities.id} AND o.mine_scope IS NOT NULL)`
+      ? sql`NOT EXISTS (SELECT 1 FROM fishpi_orders o WHERE o.activity_id=${activities.id} AND o.mine_scope IN ('self','group'))`
       : undefined,
   );
   const count = await db

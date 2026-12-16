@@ -90,9 +90,11 @@ export async function startCheckout({ env, transport = fetch, prepare }) {
   const scope = env.FISHPI_MINE_SCOPE ?? "";
   if (
     !/^[1-9]\d{0,14}$/.test(admin) ||
-    !["", "self", "group"].includes(scope) ||
+    !["", "self", "group", "public"].includes(scope) ||
     (limit &&
-      (scope !== "group" ? limit !== "1" : !/^[1-9]\d{0,5}$/.test(limit)))
+      (scope !== "group" && scope !== "public"
+        ? limit !== "1"
+        : !/^[1-9]\d{0,5}$/.test(limit)))
   )
     throw new Error("Invalid FishPi test configuration");
   const mine = scope ? JSON.parse(await credential("mine")) : null;
@@ -334,7 +336,7 @@ export async function startCheckout({ env, transport = fetch, prepare }) {
         output,
         origin + "/v3/",
         mine.claim,
-        scope === "group",
+        scope === "group" || scope === "public",
       )),
     });
   }
@@ -399,8 +401,14 @@ export async function startCheckout({ env, transport = fetch, prepare }) {
           /^\/api\/activities\/[a-f0-9-]{36}\/(page-identity|claim)$/.test(
             path,
           );
+        const draftEdit =
+          mine &&
+          scope === "public" &&
+          (method === "PATCH" || method === "DELETE") &&
+          /^\/api\/me\/activities\/[a-f0-9-]{36}$/.test(path);
         const mutation =
           player ||
+          draftEdit ||
           path === "/api/activities" ||
           /^\/api\/me\/activities\/[a-f0-9-]{36}\/fpc\/pay$/.test(path) ||
           (mine &&
@@ -413,7 +421,7 @@ export async function startCheckout({ env, transport = fetch, prepare }) {
         if (
           !admin ||
           !mutation ||
-          method !== "POST" ||
+          (!draftEdit && method !== "POST") ||
           headers.get("origin") !== origin
         ) {
           res.writeHead(403).end();
@@ -426,7 +434,8 @@ export async function startCheckout({ env, transport = fetch, prepare }) {
         const id = session.ok ? (await session.json()).user?.fishpiId : null;
         if (
           !id ||
-          (player && scope === "group" ? id === admin : id !== admin)
+          (scope !== "public" &&
+            (player && scope === "group" ? id === admin : id !== admin))
         ) {
           res.writeHead(403).end();
           return;

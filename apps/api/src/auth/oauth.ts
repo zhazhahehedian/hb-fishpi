@@ -124,9 +124,10 @@ export const authRoutes = new Hono<ApiContext>()
         ...(checkout(c.env)
           ? {
               fishpiMineScope: mineScope(c.env),
-              fishpiCheckoutLimit: session.user.isAdmin
-                ? checkoutLimit(c.env)
-                : 0,
+              fishpiCheckoutLimit:
+                mineScope(c.env) === "public" || session.user.isAdmin
+                  ? checkoutLimit(c.env)
+                  : 0,
             }
           : {}),
         /** 🐟额's entry shows (the allowlist, until it is open to all). */

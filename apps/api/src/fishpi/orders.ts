@@ -106,11 +106,12 @@ async function pay(env: ApiBindings, row: ActivityRow, payer: string) {
     (scope || row.participationMode === "code") &&
     (!scope ||
       row.participationMode !== "code" ||
-      payer !== env.ADMIN_FISHPI_IDS ||
+      (scope !== "public" && payer !== env.ADMIN_FISHPI_IDS) ||
+      !/^[1-9]\d{0,14}$/.test(payer) ||
       configuration(row).pageUrl !== `${env.APP_ORIGIN}/v3/` ||
       !(await builtinFishpiMineJudgeValid(env, row)))
   )
-    throw new ActivityError(403, "FPC_RESTRICTED", "内测仅支持内置矿洞夺宝");
+    throw new ActivityError(403, "FPC_RESTRICTED", "当前仅支持内置矿洞夺宝");
   const inserted =
     await env.DB.prepare(`INSERT INTO fishpi_orders(activity_id,merchant_no,payer_oid,amount,app_id,mine_scope,status,updated_at)
     SELECT id,?,?,?,?,?,'creating',? FROM activities WHERE id=? AND version=? AND opened_at IS NULL
@@ -272,8 +273,15 @@ async function summary(env: ApiBindings, row: ActivityRow, admin: boolean) {
   const amount = units(o?.amount ?? total(row));
   const scope = mineScope(env);
   const eligible =
-    scope && row.participationMode === "code" && (!o || o.mine_scope === scope);
-  const limit = admin && (!scope || eligible) ? checkoutLimit(env) : 0;
+    scope &&
+    row.participationMode === "code" &&
+    (!o ||
+      o.mine_scope === scope ||
+      (scope === "public" && o.mine_scope === "group"));
+  const limit =
+    (admin || scope === "public") && (!scope || eligible)
+      ? checkoutLimit(env)
+      : 0;
   const ended = row.openedAt !== null && activityStatus(row) !== "active";
   return {
     ...(real
@@ -357,7 +365,7 @@ export const fishpiRoutes = new Hono<ApiContext>()
     const action = c.req.param("action");
     if (action !== "pay") requireSandbox(c.env);
     if (action === "pay") {
-      if (checkout(c.env) && !user.isAdmin)
+      if (checkout(c.env) && mineScope(c.env) !== "public" && !user.isAdmin)
         throw new ActivityError(403, "FPC_RESTRICTED", "仅管理员可联调收银台");
       if (c.req.query("version") !== String(row.version)) activityConflict();
       await pay(c.env, row, user.fishpiId);

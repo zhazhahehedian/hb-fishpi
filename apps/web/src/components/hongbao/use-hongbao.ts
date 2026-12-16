@@ -137,7 +137,11 @@ export function useHongbao(data: HongbaoData) {
     view,
     mine,
     standing,
-    author: author && (activity.draft || user?.fishpiMineScope !== "self"),
+    author:
+      author &&
+      (activity.draft ||
+        (user?.fishpiMineScope !== "self" &&
+          user?.fishpiMineScope !== "public")),
     spinning,
     gate,
     retry,
@@ -217,7 +221,9 @@ export function useHongbao(data: HongbaoData) {
     attached.available &&
     !gate &&
     !retry &&
-    (!author || user?.fishpiMineScope === "self") &&
+    (!author ||
+      user?.fishpiMineScope === "self" ||
+      user?.fishpiMineScope === "public") &&
     phase === "closed" &&
     sealState === "idle";
   const press = () => {

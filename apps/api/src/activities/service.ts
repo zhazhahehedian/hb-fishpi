@@ -940,7 +940,7 @@ function checkFishpiFunding(env: ApiBindings, input: LdcActivityInput) {
         input.participationMode !== "code" ||
         input.pageUrl !== `${env.APP_ORIGIN}/v3/`)
     )
-      invalidActivity("内测仅开放矿洞夺宝，请保留内置游戏页面");
+      invalidActivity("当前仅开放矿洞夺宝，请保留内置游戏页面");
     if (input.scope)
       invalidActivity("鱼排暂不支持按 LINUX DO 等级或用户名限制领取");
     if (input.money.mode === "timed_draw")
