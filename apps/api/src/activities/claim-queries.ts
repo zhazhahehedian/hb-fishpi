@@ -6,6 +6,7 @@ import {
   type ClaimList,
   type ClaimSummary,
   claimSpeedTitle,
+  FPC_SYSTEM_ID,
   formatAmount,
   formatSignedAmount,
   type JudgeNote,
@@ -210,18 +211,21 @@ export async function claimSummariesBatch(
 ): Promise<Map<string, ClaimSummary>> {
   if (!rows.length) return new Map();
   const ids = rows.map((row) => row.claim.id);
-  // A 🐟额红包's claim has no payment, nor has 自领 (the sender's own,
-  // docs/self-claim-design.md): its share is what it was given.
+  // The private FPC mine pays the sender. Other self-claims are unpaid.
   const unpaid = rows.filter(
     ({ claim, activity }) =>
-      activity.funding === "balance" || claim.userId === activity.authorId,
+      activity.funding === "balance" ||
+      (claim.userId === activity.authorId &&
+        activity.pointsSystemId !== FPC_SYSTEM_ID),
   );
   const unpaidInventory = unpaid.map(({ claim }) => claim.inventoryId);
   // 三方积分's payouts are their own (docs/third-party-points-design.md §13).
   const pointsClaims = rows
     .filter(
       ({ claim, activity }) =>
-        activity.funding === "points" && claim.userId !== activity.authorId,
+        activity.funding === "points" &&
+        (claim.userId !== activity.authorId ||
+          activity.pointsSystemId === FPC_SYSTEM_ID),
     )
     .map(({ claim }) => claim.id);
   const [sources, payments, shares, pointsPayouts] = await Promise.all([
@@ -279,7 +283,9 @@ export async function claimSummariesBatch(
       const payment = byClaim.get(claim.id);
       const sourcePassword =
         claim.passwordId === null ? undefined : sources.get(claim.passwordId);
-      const self = claim.userId === activity.authorId;
+      const self =
+        claim.userId === activity.authorId &&
+        activity.pointsSystemId !== FPC_SYSTEM_ID;
       if (activity.funding === "balance" || self) {
         const share = shareOf.get(claim.inventoryId);
         if (share == null) throw new Error("Unpaid claim has no share");
@@ -657,7 +663,10 @@ export async function listPublicRecipients(
           : {}),
         ...luckTitle(titles, claim.id),
         ...(attempts.has(claim.id) ? { attempt: attempts.get(claim.id) } : {}),
-        ...(claim.userId === activity.authorId ? { self: true as const } : {}),
+        ...(claim.userId === activity.authorId &&
+        activity.pointsSystemId !== FPC_SYSTEM_ID
+          ? { self: true as const }
+          : {}),
         // Taken with a 个人令牌 (docs/personal-token-design.md §8).
         ...(claim.via === "token" ? { token: true as const } : {}),
       }),

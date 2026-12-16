@@ -3399,6 +3399,13 @@ export const fishpiOrders = sqliteTable(
       .references(() => activities.id),
     merchantNo: text("merchant_no").notNull().unique(),
     orderNo: text("order_no").unique(),
+    // NULL app_id identifies pre-existing loopback orders.
+    appId: text("app_id"),
+    mineScope: text("mine_scope"),
+    paymentUrl: text("payment_url"),
+    expiresAt: integer("expires_at"),
+    payeeMinor: integer("payee_minor"),
+    refundNotifiedAt: integer("refund_notified_at"),
     payerOid: text("payer_oid").notNull(),
     amount: integer("amount").notNull(),
     allocated: integer("allocated").notNull().default(0),

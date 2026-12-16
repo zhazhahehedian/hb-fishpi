@@ -367,6 +367,8 @@ export function HongbaoForm({
     hongbao: tried,
     checkKey,
   });
+  const fishpiMine =
+    coded && form.pointsSystemId === FPC_SYSTEM_ID && !!user.fishpiMineScope;
   const liveChecked =
     fill.answered?.key === checkKey ? fill.answered.problems : null;
   // The pool's range counts the 三方积分's 最小单位, as its default does
@@ -770,6 +772,7 @@ export function HongbaoForm({
             onPick={pickMode}
             locked={locked}
             codeOffer={codeOffer}
+            mineOnly={!!user.fishpiMineScope}
             fishpiCodeJudgeId={fishpiCodeJudgeId}
           />
         );
@@ -806,10 +809,24 @@ export function HongbaoForm({
             locked={locked}
             frozen={locks}
             declarations={declarations}
-            paramErrorOf={(key) =>
-              errorOf(`hb-param-${key}`) ?? liveParamError(key)
+            paramErrorOf={(key) => {
+              // Invalid money stays as typed text. Never round a fractional reward.
+              if (
+                fishpiMine &&
+                typeof sentParams[key] === "string" &&
+                declarations?.params.some(
+                  (item) => item.key === key && item.type === "money",
+                )
+              ) {
+                return "鱼排仅支持整数 FPC，请填写 1 或更大的整数。";
+              }
+              return errorOf(`hb-param-${key}`) ?? liveParamError(key);
+            }}
+            explanation={
+              fishpiMine && fill.answered?.key !== checkKey
+                ? null
+                : fill.explanation
             }
-            explanation={fill.explanation}
             explaining={fill.pending}
             network={borrowed ? borrowed.network : judge.network}
             tried={tried}
@@ -941,12 +958,17 @@ export function HongbaoForm({
         scheduled={scheduleAt !== null}
         checking={checkingParams}
         onSave={save}
-        payFirst={!!user.fishpiId}
+        payFirst={
+          user.fishpiCheckoutLimit !== undefined && !user.fishpiMineScope
+            ? "preview"
+            : !!user.fishpiId
+        }
         onSchedule={user.fishpiId ? undefined : () => setScheduleOpen(true)}
         onUnschedule={() => setScheduleAt(null)}
         small={small}
       />
     );
+  const modeLabel = fishpiMine ? "矿洞夺宝" : modeLabels[form.mode];
   const planned = plan(form);
   // What the bar's left side says; a different kind fades in over the last
   // (the total changes in place as it is typed).
@@ -977,7 +999,7 @@ export function HongbaoForm({
       </p>
     ) : planned.total === null ||
       (planned.shares === null && form.mode !== "code") ? (
-      <span className="text-sm text-ink-2">{modeLabels[form.mode]}</span>
+      <span className="text-sm text-ink-2">{modeLabel}</span>
     ) : (
       <span className="grid min-w-0">
         <span className="text-base font-semibold text-ink tabular-nums">
@@ -987,7 +1009,7 @@ export function HongbaoForm({
           </span>
         </span>
         <span className="truncate text-xs text-ink-3">
-          {modeLabels[form.mode]}
+          {modeLabel}
           {/* Protocol 5: no shares, only the pool (multi-prize §4.2). */}
           {planned.shares !== null &&
             ` · ${planned.shares} ${form.mode === "timed_draw" ? "个名额" : "份"}`}
@@ -1031,15 +1053,15 @@ export function HongbaoForm({
                 <PacketArt />
                 <div className="min-w-0">
                   <div className="send-preview-label text-xs text-ink-3">
-                    红包预览
+                    红包预览 · 创建时随机选定封面
                   </div>
                   <div className="mt-1 line-clamp-2 text-xl font-semibold text-ink">
-                    {form.title.trim() || modeLabels[form.mode]}
+                    {form.title.trim() || modeLabel}
                   </div>
                   <p className="mt-1 text-sm text-ink-2">
                     {planned.total === null
                       ? previewNotes[form.mode]
-                      : `${modeLabels[form.mode]} · ${shownAmount(planned.total, formUnit).text} ${formUnit.unit}`}
+                      : `${modeLabel} · ${shownAmount(planned.total, formUnit).text} ${formUnit.unit}`}
                   </p>
                 </div>
               </div>

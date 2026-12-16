@@ -5,7 +5,7 @@ import {
   scopeTag,
 } from "@hb/contracts";
 import { glossary } from "./glossary";
-import type { HongbaoActivity } from "./hongbao";
+import { type HongbaoActivity, isFishpiMine } from "./hongbao";
 import { splitNames, splitRules } from "./hongbao-text";
 
 // The cover's labels, in words only: the page's cover draws them as chips
@@ -40,6 +40,13 @@ function scopeHint(scope: PublicClaimScope, verb: "领" | "报名") {
 }
 
 export function coverTags(activity: HongbaoActivity) {
+  if (isFishpiMine(activity))
+    return [
+      {
+        text: "矿洞夺宝",
+        hint: "免费挖矿，每人可领取一次，奖励发到鱼排账号。",
+      },
+    ];
   const verb = activity.mode === "timed_draw" ? "报名" : "领取";
   const split = activity.split;
   const draw = "到开奖时间，从报名的人里抽出中奖者。";

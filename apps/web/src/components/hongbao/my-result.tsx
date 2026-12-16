@@ -21,6 +21,7 @@ import { ActivityRequestError } from "../../lib/activities";
 import { useResendPayment } from "../../lib/claims";
 import { SiteLinkContext, useEmbedded } from "../../lib/embedded";
 import type { HongbaoActivity, Mine } from "../../lib/hongbao";
+import { isFishpiMine } from "../../lib/hongbao";
 import { paymentTone } from "../../lib/hongbao-text";
 import {
   failedPaymentNote,
@@ -820,7 +821,7 @@ export function MyResult({
 
       {/* 代码判定: the code's reply under the amount, and why the amount
           is not what the code asked (05 §13). */}
-      {mine.kind === "claimed" && mine.judge && (
+      {mine.kind === "claimed" && mine.judge && !isFishpiMine(activity) && (
         <div className="grid gap-1">
           {mine.judge.message && (
             <p className="text-base text-ink">

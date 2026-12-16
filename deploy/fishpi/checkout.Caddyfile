@@ -1,0 +1,12 @@
+hb.sn0w.icu {
+	encode zstd gzip
+	header {
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+	}
+	@mine path /v3/*
+	@outside not path /v3/*
+	header @mine X-Frame-Options SAMEORIGIN
+	header @outside X-Frame-Options DENY
+	reverse_proxy 172.19.0.1:4360
+}

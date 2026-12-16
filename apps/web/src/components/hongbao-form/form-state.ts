@@ -7,6 +7,7 @@ import {
   CLAIM_SCOPE_LIMITS,
   type ClaimScope,
   DEFAULT_DRAW_COUNTDOWN_SECONDS,
+  FPC_SYSTEM_ID,
   formatAmount,
   type HumanCheckMethod,
   JUDGE_LIMITS,
@@ -1318,7 +1319,11 @@ export function withJudgeDefaults(
   const blank = (value: string) => value.trim() === "";
   const judge = { ...form.judge };
   if (rules.total?.default !== undefined && blank(judge.total))
-    judge.total = ldc(rules.total.default);
+    // FPC judge defaults count whole points, including on the first selection.
+    judge.total =
+      form.funding === "points" && form.pointsSystemId === FPC_SYSTEM_ID
+        ? String(rules.total.default)
+        : ldc(rules.total.default);
   if (rules.prompt !== undefined && blank(judge.prompt))
     judge.prompt = rules.prompt;
   const untouched =

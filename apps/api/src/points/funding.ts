@@ -12,7 +12,7 @@ import {
 } from "@hb/contracts";
 import { ActivityError } from "../activities/errors";
 import type { ApiBindings } from "../env";
-import { requireSandbox } from "../fishpi/credit";
+import { mineScope, requireCredit, requireSandbox } from "../fishpi/credit";
 import { availableNow, committedElsewhere, readKey } from "./keys";
 import {
   type PointsSystemRow,
@@ -41,7 +41,7 @@ export async function requirePointsFunding(
   input: LdcActivityInput,
   chosen: boolean,
 ) {
-  if (input.pointsSystemId === FPC_SYSTEM_ID) requireSandbox(env);
+  if (input.pointsSystemId === FPC_SYSTEM_ID) requireCredit(env);
   if (chosen && !(await readPointsSettings(env)).enabled)
     refuse("POINTS_DISABLED", "三方积分红包还没开放");
   const system = input.pointsSystemId
@@ -89,11 +89,20 @@ export async function pointsOpeningProblem(
     options.pool ??
     ldcTotalMinor(JSON.parse(activity.config) as LdcActivityInput);
   if (system.id === FPC_SYSTEM_ID) {
-    requireSandbox(env);
+    const scope = mineScope(env);
+    if (!scope) requireSandbox(env);
     const paid = await env.DB.prepare(
-      "SELECT 1 FROM fishpi_orders WHERE activity_id=? AND allocated=? AND status='funded'",
+      `SELECT 1 FROM fishpi_orders WHERE activity_id=? AND app_id IS ? AND mine_scope IS ?
+        AND allocated=? AND status='funded' AND refund_notified_at IS NULL
+        AND (app_id IS NULL OR (payer_oid=? AND payee_minor=0))`,
     )
-      .bind(activity.id, pool)
+      .bind(
+        activity.id,
+        scope ? env.FISHPI_APP_ID : null,
+        scope,
+        pool,
+        env.ADMIN_FISHPI_IDS ?? null,
+      )
       .first();
     return paid ? null : "请先在红包页支付并确认鱼排积分奖池";
   }

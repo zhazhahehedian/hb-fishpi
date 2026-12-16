@@ -17,6 +17,7 @@ import type {
   PublicJudge,
   ViewerStats,
 } from "@hb/contracts";
+import { FPC_SYSTEM_ID } from "@hb/contracts";
 import { rewardSummaryOf, type Split, splitOf } from "./hongbao-text";
 import type { RosterTitle } from "./titles";
 import { unitOf } from "./units";
@@ -27,6 +28,12 @@ import { unitOf } from "./units";
 // the shapes the 红包 components draw.
 
 export type RewardMode = "fixed" | "random" | "custom" | "timed_draw" | "code";
+
+export function isFishpiMine(activity: HongbaoActivity) {
+  return (
+    activity.points?.id === FPC_SYSTEM_ID && activity.participation === "code"
+  );
+}
 
 /** The 红包 itself, as its components need it. */
 export type HongbaoActivity = {

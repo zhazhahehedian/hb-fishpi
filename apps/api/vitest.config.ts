@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
@@ -10,6 +11,14 @@ export default defineConfig({
         d1Databases: { TEST_LEGACY_DB: "hb-test-legacy-migration" },
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations("./migrations"),
+          TEST_FISHPI_SEED: readFileSync(
+            new URL("../../deploy/fishpi/checkout.sql", import.meta.url),
+            "utf8",
+          ),
+          FISHPI_APP_ID: "",
+          FISHPI_APP_SECRET: "",
+          FISHPI_CREDIT_MODE: "",
+          FISHPI_CHECKOUT_MAX_FPC: "",
           // Tests must never inherit real OAuth credentials from .dev.vars.
           APP_ORIGIN: "",
           APP_ENV: "local",

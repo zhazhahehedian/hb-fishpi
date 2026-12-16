@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import {
   fuzzyLabels,
   type HongbaoActivity,
+  isFishpiMine,
   type PublicView,
   type RosterRow,
 } from "../../lib/hongbao";
@@ -118,7 +119,9 @@ export function RosterPanel({
 }) {
   const { activity, view, roster } = data;
   const [tab, setTab] = useState<"winners" | "registrations">("winners");
-  const code = activity.participation === "code" && challengers !== undefined;
+  const mine = isFishpiMine(activity);
+  const code =
+    !mine && activity.participation === "code" && challengers !== undefined;
   const [codeTab, setCodeTab] = useState<"claims" | "challengers">("claims");
   const challenging = code && codeTab === "challengers";
   // The 口令 on the sender's rows: hidden while it runs, until asked here.
@@ -174,12 +177,12 @@ export function RosterPanel({
       : null;
     // 自领: the sender's own, no payment (docs/self-claim-design.md).
     const self = row.titles.includes("self");
-    if (!row.password && !payment && !self && !row.judge) return null;
+    if (!row.password && !payment && !self && (mine || !row.judge)) return null;
     return {
       password: row.password ?? null,
       payment,
       self,
-      ...(row.judge ? { judge: row.judge } : {}),
+      ...(!mine && row.judge ? { judge: row.judge } : {}),
     };
   };
 
@@ -215,7 +218,11 @@ export function RosterPanel({
         {proof}
         {data.author && (
           <p className="flex items-center justify-between gap-2 text-xs text-gold-ink">
-            <span>{senderNote(activity.participation, activity.fish)}</span>
+            <span>
+              {mine
+                ? "只有你能查看每笔奖励的发放状态。"
+                : senderNote(activity.participation, activity.fish)}
+            </span>
             {/* 代码判定's inputs show as typed (05 §3); 口令 hide until asked. */}
             {activity.participation === "password" && !view.ended && (
               <RevealToggle

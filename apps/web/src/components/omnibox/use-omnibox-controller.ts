@@ -711,6 +711,7 @@ export function useOmniboxController() {
       // of it); 返回 sends nothing and leaves the box as it was.
       if (
         !retrying &&
+        !account.fishpiId &&
         ownOf(activityId, account.id) &&
         !(await askSelfClaim(store, activityId, verb === "报名"))
       )
@@ -970,6 +971,7 @@ export function useOmniboxController() {
       if (activity?.participationMode !== "code") return notJudged("not_code");
       if (
         activity.points?.id === FPC_SYSTEM_ID &&
+        account.fishpiMineScope !== "self" &&
         ownOf(activityId, account.id)
       )
         return notJudged("error", { message: "发起人不能领取自己的鱼排红包" });
@@ -996,7 +998,8 @@ export function useOmniboxController() {
           code: true,
           want: "submit",
         })) ||
-        (ownOf(activityId, account.id) &&
+        (!account.fishpiId &&
+          ownOf(activityId, account.id) &&
           !(await askSelfClaim(store, activityId, false)))
       )
         return notJudged("denied");

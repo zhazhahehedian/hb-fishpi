@@ -13,6 +13,7 @@ import { bodyLimit } from "hono/body-limit";
 import { validator } from "hono/validator";
 import { requireActorMutation } from "../auth/personal-token";
 import type { ApiBindings, ApiContext } from "../env";
+import { checkout, requireMinePlayer } from "../fishpi/credit";
 import { base64UrlEncode } from "../security/crypto";
 import { attachedPagesOn, resolveAttachedPageUrl } from "./attached-page";
 import { ActivityError, activityNotFound } from "./errors";
@@ -173,6 +174,7 @@ export async function signPageIdentity(
       "TOKEN_CLAIMS_OFF",
       "红包作者关了“允许用令牌领”，这个红包只能在网页上领。",
     );
+  if (checkout(env)) await requireMinePlayer(env, row.id, input.userId);
   const rawPageUrl = configuration(row).pageUrl;
   if (
     !rawPageUrl ||

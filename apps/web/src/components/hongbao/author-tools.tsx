@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from "react";
 import { activityCode, senderPagePath } from "../../lib/activity-route";
 import type { HongbaoActivity } from "../../lib/hongbao";
+import { isFishpiMine } from "../../lib/hongbao";
 import { judgeRecordsUrl, useCodeFailures } from "../../lib/judge";
 import { usePointsDetail } from "../../lib/points";
 import { clockLabel, openingLabel } from "../../lib/roster-time";
@@ -120,6 +121,7 @@ export function AuthorTools({
 }) {
   const navigate = useNavigate();
   const draft = Boolean(activity.draft);
+  const mine = isFishpiMine(activity);
   const code = activity.participation === "code";
   const user = useSessionUser();
   const { csrfToken } = useIdentity();
@@ -265,6 +267,7 @@ export function AuthorTools({
       )}
       {/* 过时 and 公告 (judge-square §20): another's 判定器 it runs on. */}
       {code &&
+        !mine &&
         !ended &&
         activity.judge?.judge &&
         activity.judge.judge.author.username !== user?.username && (
@@ -274,7 +277,12 @@ export function AuthorTools({
             notice={activity.judge.judge.notice}
           />
         )}
-      {code && activity.judge?.paused && !ended && (
+      {mine && activity.judge?.paused && !ended && (
+        <Callout tone="warning" icon={PauseCircle} title="矿洞异常，已暂停领取">
+          请核对奖池和发放状态。
+        </Callout>
+      )}
+      {code && !mine && activity.judge?.paused && !ended && (
         <Callout
           tone="warning"
           icon={PauseCircle}
@@ -301,23 +309,25 @@ export function AuthorTools({
           </span>
         </Callout>
       )}
-      <Panel className="flex flex-wrap items-center justify-between gap-1 p-1.5">
-        {/* The hint above already says so on a narrow window. */}
-        <span
-          className="hidden px-2.5 text-sm text-ink-3 @wide/window:inline"
-          data-morph="fade"
-        >
-          你发的红包
-        </span>
-        <span
-          className="flex flex-1 flex-wrap justify-around gap-1 @wide/window:flex-none @wide/window:justify-end"
-          data-morph-children="move"
-        >
-          <SenderLinks activity={activity} draftFirst />
-        </span>
-      </Panel>
-      {code && !draft && <CodeFailures activity={activity} />}
-      {code && ended && (
+      {!mine && (
+        <Panel className="flex flex-wrap items-center justify-between gap-1 p-1.5">
+          {/* The hint above already says so on a narrow window. */}
+          <span
+            className="hidden px-2.5 text-sm text-ink-3 @wide/window:inline"
+            data-morph="fade"
+          >
+            你发的红包
+          </span>
+          <span
+            className="flex flex-1 flex-wrap justify-around gap-1 @wide/window:flex-none @wide/window:justify-end"
+            data-morph-children="move"
+          >
+            <SenderLinks activity={activity} draftFirst />
+          </span>
+        </Panel>
+      )}
+      {code && !mine && !draft && <CodeFailures activity={activity} />}
+      {code && !mine && ended && (
         <Panel className="flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="min-w-0 flex-1 text-sm text-ink-2">
             每次判定时交给判定器的数据，包括输入和状态。下载后可以用开发包在自己电脑上重放。

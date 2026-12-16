@@ -123,7 +123,14 @@ async function list(
   const cursor = parseCursor(cursorValue, scope);
   const db = createDb(env.DB);
   const scheduled = order === "scheduled";
-  const base = and(scheduled ? upcoming() : discoverable(Date.now()), filter);
+  // Private and link-only beta packets stay out of public listings.
+  const base = and(
+    scheduled ? upcoming() : discoverable(Date.now()),
+    filter,
+    env.AUTH_PROVIDER === "fishpi"
+      ? sql`NOT EXISTS (SELECT 1 FROM fishpi_orders o WHERE o.activity_id=${activities.id} AND o.mine_scope IS NOT NULL)`
+      : undefined,
+  );
   const count = await db
     .select({ total: sql<number>`COUNT(*)` })
     .from(activities)

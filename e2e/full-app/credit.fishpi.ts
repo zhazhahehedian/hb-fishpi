@@ -135,6 +135,75 @@ test("鱼排出资 500，领取 7 和 13，查回丢失的响应，退款 480", 
     await actor.context.close();
 });
 
+test("收银台联调的草稿显示真实扣款提醒，付款后仍不开包", async ({
+  browser,
+}) => {
+  const author = await login(browser, "author");
+  const create = await author.post("/api/activities", {
+    requestId: randomUUID(),
+    activity: {
+      ...emptyActivityInput(),
+      title: "收银台联调界面",
+      funding: "points",
+      pointsSystemId: FPC_SYSTEM_ID,
+      participationMode: "direct",
+      deadline: { mode: "duration", value: 1, unit: "days" },
+      money: { mode: "fixed", totalAmount: "1.00", count: 1 },
+    },
+  });
+  expect(create.status(), await create.text()).toBe(200);
+  const {
+    activity: { id },
+  } = await create.json();
+  const page = await author.context.newPage();
+  const path = `/🧧/${encodeActivityEmoji(id)}`;
+  const cashier = "https://fishpi-credit.invalid/paying?order_no=001";
+  let paid = false;
+  const summary = () => ({
+    status: paid ? "paid" : "draft",
+    amount: 1,
+    issued: 0,
+    held: 0,
+    refunded: 0,
+    checkout: {
+      limit: 1,
+      payee: paid ? 0 : null,
+      url: null,
+      refundNotified: false,
+    },
+  });
+  await page.route(`**/api/me/activities/${id}/fpc`, (route) =>
+    route.fulfill({ json: summary() }),
+  );
+  await page.route(`**/api/me/activities/${id}/fpc/pay?*`, (route) =>
+    route.fulfill({
+      json: {
+        ...summary(),
+        status: "pending",
+        checkout: { ...summary().checkout, url: cashier },
+      },
+    }),
+  );
+  await page.route("https://fishpi-credit.invalid/**", (route) =>
+    route.fulfill({ body: "cashier" }),
+  );
+  await page.goto(path);
+  await expect(page.getByText(/扣除真实积分/)).toBeVisible();
+  await page.getByRole("button", { name: "前往鱼排支付 1 FPC" }).click();
+  await expect(page).toHaveURL(cashier);
+  paid = true;
+  await page.goto(path);
+  await expect(
+    page.getByText("已支付 1 FPC，全部由鱼排系统收取。红包尚未开放。"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: /模拟支付|继续开放|原单退回|前往鱼排支付/,
+    }),
+  ).toHaveCount(0);
+  await author.context.close();
+});
+
 test("从发红包表单进入模拟支付，提前结束后退回全额", async ({ browser }) => {
   const { context } = await login(browser, "author");
   const page = await context.newPage();

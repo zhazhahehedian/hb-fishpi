@@ -108,6 +108,7 @@ export function ModeStep({
   locked,
   codeOffer,
   fishpiCodeJudgeId,
+  mineOnly,
 }: {
   form: FormState;
   onPick: (mode: RewardMode) => void;
@@ -116,6 +117,7 @@ export function ModeStep({
   codeOffer: CodeOffer;
   /** Built-in Mine judge ID when FPC code-judge mode is restricted to it. */
   fishpiCodeJudgeId?: string | null;
+  mineOnly?: boolean;
 }) {
   const classicId = useId();
   const advancedId = useId();
@@ -138,17 +140,19 @@ export function ModeStep({
     <div className="flex flex-col gap-2.5">
       <fieldset aria-label="玩法" className="min-w-0">
         <div className="grid gap-4">
-          <fieldset
-            aria-labelledby={classicId}
-            className="flex min-w-0 flex-col gap-2.5"
-          >
-            <p id={classicId} className="px-1 text-xs text-ink-3">
-              经典玩法
-            </p>
-            <div className="mode-list">
-              {classic.map((option) => card(option))}
-            </div>
-          </fieldset>
+          {!mineOnly && (
+            <fieldset
+              aria-labelledby={classicId}
+              className="flex min-w-0 flex-col gap-2.5"
+            >
+              <p id={classicId} className="px-1 text-xs text-ink-3">
+                经典玩法
+              </p>
+              <div className="mode-list">
+                {classic.map((option) => card(option))}
+              </div>
+            </fieldset>
+          )}
           <fieldset
             aria-labelledby={advancedId}
             className="flex min-w-0 flex-col gap-2.5"

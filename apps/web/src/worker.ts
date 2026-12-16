@@ -33,6 +33,12 @@ const worker: ExportedHandler<CloudflareEnv> = {
     const secure = secureLocation(url);
     if (secure) return Response.redirect(secure, 308);
 
+    if (url.pathname === "/fishpi/return" && request.method === "GET") {
+      url.pathname = "/api/fishpi/return";
+      url.search = "";
+      return env.API.fetch(new Request(url, request));
+    }
+
     if (activityImagePattern.test(url.pathname)) {
       url.pathname = `/api${url.pathname}`;
       return env.API.fetch(new Request(url, request));

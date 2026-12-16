@@ -1,6 +1,11 @@
 import { amountToMinor } from "@hb/contracts";
 import type { HongbaoActivity } from "../../lib/hongbao";
-import { endLabels, fuzzyLabels, type PublicView } from "../../lib/hongbao";
+import {
+  endLabels,
+  fuzzyLabels,
+  isFishpiMine,
+  type PublicView,
+} from "../../lib/hongbao";
 import { clockLabel } from "../../lib/roster-time";
 import { amountText, fullAmountText, shownAmount } from "../../lib/units";
 
@@ -216,7 +221,9 @@ export function coverCells(
     quantityCell(
       activity,
       view,
-      activity.judge ? (judged ?? activity.judge.judged) : undefined,
+      activity.judge && !isFishpiMine(activity)
+        ? (judged ?? activity.judge.judged)
+        : undefined,
     ),
     activity.draft ? draftTimeCell(activity) : timeCell(view),
   ];

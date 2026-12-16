@@ -1,11 +1,16 @@
 // Local harness only. The merchant and sandbox operations never leave this process.
-import { createHash, randomBytes, randomUUID, webcrypto } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import {
+  buildMineJudge,
+  FISHPI_MINE_JUDGE_ID,
+  installMineJudge,
+  signVoucher,
+} from "../../deploy/fishpi/mine-judge.mjs";
 import { profiles } from "./upstream.mjs";
 
-export const FISHPI_MINE_JUDGE_ID = "f154b100-6d69-4e65-8000-000000000001";
+export { FISHPI_MINE_JUDGE_ID };
 export const FISHPI_LOCAL_GAME_ALIAS =
   "https://kddb-sandbox.fishpi.invalid/v3/";
 export const FISHPI_LOCAL_GAME_DEFAULT_URL = "http://127.0.0.1:8788/v3/";
@@ -118,26 +123,8 @@ export async function seedFishpi(db) {
   ]);
 }
 
-function sha256Hex(value) {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-async function signLocalVoucher(payload) {
-  const key = await webcrypto.subtle.importKey(
-    "jwk",
-    FISHPI_LOCAL_CLAIM_PRIVATE_JWK,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await webcrypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    key,
-    new TextEncoder().encode(payload),
-  );
-  return `${payload}.${Buffer.from(sig).toString("base64url")}`;
-}
-
+const signLocalVoucher = (payload) =>
+  signVoucher(FISHPI_LOCAL_CLAIM_PRIVATE_JWK, payload);
 export async function signLocalKd4Voucher({
   hongbao,
   openedAt,
@@ -164,169 +151,15 @@ export async function signLocalKd3Voucher({
  * local sandbox alias URL and local test public key. Production judge.js is never modified.
  */
 export async function buildLocalMineJudge(kddbRoot) {
-  const sourcePath = join(kddbRoot, "judge.js");
-  const raw = await readFile(sourcePath, "utf8");
-  const pagePattern = /page:\s*"https:\/\/hbweb-kddb\.lafi\.sh\/v3\/"/;
-  if (!pagePattern.test(raw))
-    throw new Error("KDDB_LOCAL_PAGE_PATCH_TARGET_NOT_FOUND");
-  const keyPattern =
-    /(k1:\s*\{\s*kty:\s*"EC",\s*crv:\s*"P-256",\s*x:\s*")[^"]+("\s*,\s*y:\s*")[^"]+("\s*,?\s*\})/;
-  if (!keyPattern.test(raw))
-    throw new Error("KDDB_LOCAL_KEY_PATCH_TARGET_NOT_FOUND");
-  const code = raw
-    .replace(pagePattern, `page: "${FISHPI_LOCAL_GAME_ALIAS}"`)
-    .replace(
-      keyPattern,
-      `$1${FISHPI_LOCAL_CLAIM_PUBLIC_JWK.x}$2${FISHPI_LOCAL_CLAIM_PUBLIC_JWK.y}$3`,
-    );
-
-  const openedAtIso = "2026-10-24T11:00:00+08:00";
-  const openedAtMs = Date.parse(openedAtIso);
-  const validAlpha = await signLocalKd4Voucher({
-    hongbao: "hb-alpha",
-    openedAt: openedAtMs,
-    userId: 10000,
-    points: 3,
-  });
-  const legacyKd3 = await signLocalKd3Voucher({
-    openedAt: openedAtMs,
-    userId: 10000,
-    points: 3,
-  });
-  const wrongUser = await signLocalKd4Voucher({
-    hongbao: "hb-alpha",
-    openedAt: openedAtMs,
-    userId: 10001,
-    points: 3,
-  });
-  const tampered = validAlpha.replace(".10000.3.", ".10000.4.");
-  const pointsUnit = { name: "鱼排积分", unit: "FPC", step: "1" };
-  const tests = JSON.stringify(
-    {
-      params: {},
-      tests: [
-        {
-          name: "kd4 凭证对得上：按 FPC 最小单位结算",
-          hongbao: {
-            id: "hb-alpha",
-            openedAt: openedAtIso,
-            points: pointsUnit,
-          },
-          input: validAlpha,
-          expect: {
-            add: 3,
-            settle: true,
-            settled: 3,
-            message: "领取 3",
-            announce: "领走了 3",
-          },
-        },
-        {
-          name: "同一毫秒不同活动 ID 的红包不能复用凭证",
-          hongbao: {
-            id: "hb-beta",
-            openedAt: openedAtIso,
-            points: pointsUnit,
-          },
-          input: validAlpha,
-          expect: {
-            add: 0,
-            settle: false,
-            settled: null,
-            messageIncludes: "这个红包的",
-          },
-        },
-        {
-          name: "有活动 ID 时拒绝降级使用 kd3 凭证",
-          hongbao: {
-            id: "hb-alpha",
-            openedAt: openedAtIso,
-            points: pointsUnit,
-          },
-          input: legacyKd3,
-          expect: {
-            add: 0,
-            settle: false,
-            settled: null,
-            messageIncludes: "缺少红包标识",
-          },
-        },
-        {
-          name: "跨用户凭证不能领取",
-          hongbao: {
-            id: "hb-alpha",
-            openedAt: openedAtIso,
-            points: pointsUnit,
-          },
-          input: wrongUser,
-          expect: {
-            add: 0,
-            settle: false,
-            settled: null,
-            messageIncludes: "不是你的",
-          },
-        },
-        {
-          name: "篡改签名的凭证被拒绝",
-          hongbao: {
-            id: "hb-alpha",
-            openedAt: openedAtIso,
-            points: pointsUnit,
-          },
-          input: tampered,
-          expect: {
-            add: 0,
-            settle: false,
-            settled: null,
-            messageIncludes: "凭证核对不上",
-          },
-        },
-        {
-          name: "非凭证输入提示去游戏页领取",
-          hongbao: {
-            id: "hb-alpha",
-            openedAt: openedAtIso,
-            points: pointsUnit,
-          },
-          input: "dig 1 1",
-          expect: {
-            add: 0,
-            settle: false,
-            settled: null,
-            messageIncludes: "请在矿洞夺宝里领取",
-          },
-        },
-      ],
-    },
-    null,
-    2,
+  return buildMineJudge(
+    kddbRoot,
+    FISHPI_LOCAL_GAME_ALIAS,
+    FISHPI_LOCAL_CLAIM_PRIVATE_JWK,
   );
-  return { code, tests };
 }
 
-/**
- * Deploy and feature the local FishPi Mine judge through the real /api/judge/check
- * Dynamic Worker pipeline so every DB trigger and sandbox check runs for real.
- */
 export async function seedLocalMineJudge({ db, apiWorker, origin, kddbRoot }) {
   if (!existsSync(join(kddbRoot, "judge.js"))) return false;
-  const { code, tests } = await buildLocalMineJudge(kddbRoot);
-  const fingerprint = sha256Hex(code);
-  // The self-tests sign new ECDSA samples on every start. Their signatures
-  // change even for identical code and must not invalidate paid drafts.
-  const current = await db
-    .prepare(
-      `SELECT f.n FROM judge_features f
-       JOIN judges j ON j.id = f.judge_id
-       JOIN judge_versions v ON v.judge_id = f.judge_id AND v.n = f.n
-       WHERE f.judge_id = ?1 AND j.listed_at IS NOT NULL AND j.taken_down_at IS NULL
-         AND v.passed = 1 AND v.withdrawn_at IS NULL
-         AND v.fingerprint = ?2`,
-    )
-    .bind(FISHPI_MINE_JUDGE_ID, fingerprint)
-    .first();
-  if (current) return true;
-
   const now = Date.now();
   let admin = await db
     .prepare(
@@ -349,99 +182,21 @@ export async function seedLocalMineJudge({ db, apiWorker, origin, kddbRoot }) {
       )
       .first();
   }
-  const adminId = admin.id;
-  await db.batch([
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO judges
-          (id, author_id, name, description, code_public, listed_at, featurable, created_at, updated_at)
-         VALUES (?1, ?2, '矿洞夺宝', '同一张地图一起挖矿，每人至多领取一次', 'always', NULL, 1, ?3, ?3)`,
-      )
-      .bind(FISHPI_MINE_JUDGE_ID, adminId, now),
-    db
-      .prepare(
-        "UPDATE judges SET listed_at = COALESCE(listed_at, ?1), code_public = 'always', featurable = 1, updated_at = MAX(updated_at, ?1) WHERE id = ?2",
-      )
-      .bind(now, FISHPI_MINE_JUDGE_ID),
-  ]);
-
-  const rawToken = randomBytes(32).toString("base64url");
-  const tokenHash = sha256Hex(`hb.session-token.v1:${rawToken}`);
-  const csrfToken = randomBytes(24).toString("base64url");
-  await db
-    .prepare(
-      `INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, created_at, last_seen_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
-    )
-    .bind(tokenHash, adminId, csrfToken, now + 600_000, now)
-    .run();
-
-  let deployedN = null;
-  const port = new URL(origin).port;
-  const cookie =
-    port && port !== "4215" ? `hb_session_fishpi_${port}` : "hb_session_fishpi";
-  try {
-    const response = await apiWorker.fetch(`${origin}/api/judge/check`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: origin,
-        Cookie: `${cookie}=${rawToken}`,
-        "X-CSRF-Token": csrfToken,
-      },
-      body: JSON.stringify({
-        code,
-        tests,
-        judge: { id: FISHPI_MINE_JUDGE_ID },
-      }),
-    });
-    const text = await response.text();
-    if (!response.ok)
-      throw new Error(`MINE_JUDGE_DEPLOY_HTTP_${response.status}: ${text}`);
-    const payload = JSON.parse(text);
-    if (!payload.check?.passed)
-      throw new Error(`MINE_JUDGE_TESTS_FAILED: ${text}`);
-    const ver = await db
-      .prepare(
-        "SELECT n FROM judge_versions WHERE judge_id = ?1 AND fingerprint = ?2 AND passed = 1 ORDER BY n DESC LIMIT 1",
-      )
-      .bind(FISHPI_MINE_JUDGE_ID, fingerprint)
-      .first();
-    if (!ver?.n) throw new Error("MINE_JUDGE_VERSION_NOT_RECORDED");
-    deployedN = ver.n;
-  } finally {
-    await db
-      .prepare("DELETE FROM sessions WHERE token_hash = ?1")
-      .bind(tokenHash)
-      .run();
-  }
-
-  const featureAt = Date.now();
-  await db.batch([
-    db
-      .prepare(
-        `INSERT INTO judge_features (judge_id, n, position, created_by, created_at, updated_at)
-         VALUES (?1, ?2, 0, ?3, ?4, ?4)
-         ON CONFLICT(judge_id) DO UPDATE SET n = excluded.n, updated_at = MAX(updated_at, excluded.updated_at)`,
-      )
-      .bind(FISHPI_MINE_JUDGE_ID, deployedN, adminId, featureAt),
-    db
-      .prepare(
-        `INSERT INTO judge_stats (judge_id, hongbao, judged, claimed, last_opened_at, public_n, refreshed_at)
-         VALUES (?1, 0, 0, 0, NULL, ?2, ?3)
-         ON CONFLICT(judge_id) DO UPDATE SET public_n = excluded.public_n, refreshed_at = excluded.refreshed_at`,
-      )
-      .bind(FISHPI_MINE_JUDGE_ID, deployedN, featureAt),
-  ]);
-  return true;
+  return installMineJudge({
+    db,
+    apiWorker,
+    origin,
+    adminId: admin.id,
+    ...(await buildLocalMineJudge(kddbRoot)),
+  });
 }
 
-export function mockNotification(order) {
+export function mockNotification(order, status = "success") {
   const fields = {
     app_id: sandboxBindings.FISHPI_APP_ID,
     merchant_order_no: order.merchant,
     order_no: order.trade,
-    status: "success",
+    status,
     amount: `${order.amount}.00`,
     fee_amount: "0.00",
     payee_amount: "0.00",

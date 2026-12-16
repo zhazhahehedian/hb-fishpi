@@ -7,7 +7,12 @@ import { transferAccess } from "../balance/transfers";
 import { createDb } from "../db/client";
 import { oauthAttempts, users } from "../db/schema";
 import type { ApiBindings, ApiContext } from "../env";
-import { allowedFishpiCodeJudgeId } from "../fishpi/credit";
+import {
+  allowedFishpiCodeJudgeId,
+  checkout,
+  checkoutLimit,
+  mineScope,
+} from "../fishpi/credit";
 import { fishpiLogin, verifyFishpi } from "../fishpi/openid";
 import { stuckPaymentCount } from "../payments/queries";
 import { pointsAttentionCount } from "../points/admin";
@@ -116,6 +121,14 @@ export const authRoutes = new Hono<ApiContext>()
         : {}),
       user: {
         ...session.user,
+        ...(checkout(c.env)
+          ? {
+              fishpiMineScope: mineScope(c.env),
+              fishpiCheckoutLimit: session.user.isAdmin
+                ? checkoutLimit(c.env)
+                : 0,
+            }
+          : {}),
         /** 🐟额's entry shows (the allowlist, until it is open to all). */
         balance: !session.user.fishpiId && access.entry,
         /** 🐟额 PLUS: its tag and gold fish on that entry (balance-design §13). */

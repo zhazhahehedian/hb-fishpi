@@ -8,6 +8,7 @@ import { app } from "../src/app";
 import {
   allowedFishpiCodeJudgeId,
   confirmedIssue,
+  credit,
   sandbox,
   units,
   verifyNotification,
@@ -147,6 +148,44 @@ describe("FishPi Credit", () => {
     expect(sandbox({ ...local, FISHPI_CREDIT_MODE: "sandbox" })).toBe(false);
     expect(sandbox({ ...local, APP_ORIGIN: "http://127.0.0.1:4215" })).toBe(
       false,
+    );
+  });
+  it("accepts a 201 issue receipt without a merchant order echo", async () => {
+    const path = "/api/v1/merchant/point-issues";
+    const fields = {
+      recipient_username: "player",
+      merchant_order_no: "Pfixture",
+      amount: 1,
+    };
+    const receipt = {
+      order_no: "aaaaaaaaaaaa0000000002",
+      status: "success",
+      settlement_status: "completed",
+      amount: "1.00",
+      recipient_username: "player",
+    };
+    const upstream = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        Response.json({ code: 0, data: receipt }, { status: 201 }),
+      );
+    const data = await credit(
+      {
+        ...config,
+        APP_ORIGIN: "http://127.0.0.1:4215",
+        FISHPI_CREDIT_MODE: "sandbox",
+        FISHPI_APP_ID: "app_fixture",
+        FISHPI_APP_SECRET: "test-only",
+      },
+      path,
+      fields,
+    );
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstream.mock.calls[0]?.[0]).toBe(
+      `https://fishpi-credit.invalid${path}`,
+    );
+    expect(confirmedIssue(data, fields.recipient_username, 100)).toBe(
+      receipt.order_no,
     );
   });
   it("requires exact integer units and matching settlement", () => {

@@ -1,0 +1,33 @@
+[Unit]
+Description=FishPi checkout acceptance (1 FPC)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hb-fpc
+Group=hb-fpc
+StateDirectory=hb-fpc
+StateDirectoryMode=0700
+WorkingDirectory=/opt/hb-fishpi-checkout
+Environment=HOME=/var/lib/hb-fpc
+Environment=HB_CADDY_BRIDGE=172.19.0.1
+EnvironmentFile=/etc/hb-fpc/limits
+LoadCredential=merchant:/etc/hb-fpc/merchant
+LoadCredential=encryption:/etc/hb-fpc/encryption
+LoadCredential=digest:/etc/hb-fpc/digest
+LoadCredential=mine:/etc/hb-fpc/mine
+ExecStart=/opt/hb-fishpi-checkout/node deploy/fishpi/checkout-server.mjs
+Restart=on-failure
+RestartSec=10
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+UMask=0077
+LimitCORE=0
+MemoryMax=1400M
+CPUQuota=150%
+
+[Install]
+WantedBy=multi-user.target

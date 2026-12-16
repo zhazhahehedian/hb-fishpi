@@ -51,7 +51,7 @@ import {
 import { createDb } from "../db/client";
 import { activities, users } from "../db/schema";
 import type { ApiBindings } from "../env";
-import { allowedFishpiCodeJudgeId } from "../fishpi/credit";
+import { allowedFishpiCodeJudgeId, mineScope } from "../fishpi/credit";
 import { passedCheck, requireCodeHongbao } from "../judge/check";
 import { migrateJudgesOf } from "../judge/judges";
 import { keyNamesOf, saveKeysStatement } from "../judge/keys";
@@ -934,6 +934,13 @@ function checkFishpiFunding(env: ApiBindings, input: LdcActivityInput) {
     input.funding === "points" && input.pointsSystemId === FPC_SYSTEM_ID;
   if (env.AUTH_PROVIDER === "fishpi") {
     if (!isFpc) invalidActivity("鱼排红包只支持 FPC");
+    if (
+      mineScope(env) &&
+      (input.money.mode !== "code" ||
+        input.participationMode !== "code" ||
+        input.pageUrl !== `${env.APP_ORIGIN}/v3/`)
+    )
+      invalidActivity("内测仅开放矿洞夺宝，请保留内置游戏页面");
     if (input.scope)
       invalidActivity("鱼排暂不支持按 LINUX DO 等级或用户名限制领取");
     if (input.money.mode === "timed_draw")
@@ -990,7 +997,10 @@ async function assertBuiltinFishpiMineJudgeInput(
   }
 }
 
-async function builtinFishpiMineJudgeValid(env: ApiBindings, row: ActivityRow) {
+export async function builtinFishpiMineJudgeValid(
+  env: ApiBindings,
+  row: ActivityRow,
+) {
   const allowed = allowedFishpiCodeJudgeId(env);
   if (!allowed) return false;
   return Boolean(
@@ -1025,7 +1035,7 @@ export async function updateActivity(
       .bind(row.id)
       .first())
   )
-    activityConflict("已下单的草稿不能修改，请在红包页继续或退款");
+    activityConflict("已下单的草稿不能修改，请在红包页查看订单");
   // Timed to open, it changes as an opened one does (scheduled-opening §2).
   const fixed = row.openedAt !== null || row.scheduledOpenAt !== null;
   if (

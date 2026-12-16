@@ -17,7 +17,7 @@ import {
   users,
 } from "../db/schema";
 import type { ApiBindings } from "../env";
-import { requireSandbox } from "../fishpi/credit";
+import { mineScope, requireMinePlayer } from "../fishpi/credit";
 import { judgedResult } from "../judge/ledger";
 import type { JudgeHooks } from "../judge/session";
 import { paymentBusinessNo } from "../payments/business-no";
@@ -288,8 +288,8 @@ export async function admitClaim(
   if (!activity) activityNotFound();
   assertParticipationMode(activity, mode);
   if (activity.pointsSystemId === FPC_SYSTEM_ID) {
-    requireSandbox(env);
-    if (activity.authorId === userId)
+    await requireMinePlayer(env, activityId, userId);
+    if (activity.authorId === userId && mineScope(env) !== "self")
       throw new ActivityError(
         403,
         "FPC_SELF_CLAIM",
@@ -715,9 +715,12 @@ export async function shareStatements(
       ),
     );
   // 三方积分: a payout through the issuer, sent from the queue
-  // (docs/third-party-points-design.md §5); 自领 has none.
+  // (docs/third-party-points-design.md §5). The private FPC test pays its owner too.
   else if (activity.funding === "points") {
-    if (activity.authorId !== share.userId) {
+    if (
+      activity.authorId !== share.userId ||
+      activity.pointsSystemId === FPC_SYSTEM_ID
+    ) {
       if (!activity.pointsSystemId || share.amountMinor === null)
         throw new Error("Points claim identity is incomplete");
       const recipient = known

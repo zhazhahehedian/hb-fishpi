@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useCoverLook } from "../../lib/activity-facts";
 import { cn } from "../../lib/cn";
 import type { HongbaoActivity } from "../../lib/hongbao";
+import { isFishpiMine } from "../../lib/hongbao";
 import { useActivityLive } from "../../lib/live";
 import { activeUnitAtom } from "../../lib/units";
 import { AuthorTools } from "../hongbao/author-tools";
@@ -109,6 +110,7 @@ function HongbaoPage({
   fromRed: boolean;
 }) {
   const activity: HongbaoActivity = data.activity;
+  const mine = isFishpiMine(activity);
   const hongbao = useHongbao(data);
   // What is drawn outside this tree (my judgments' dialog) reads its unit.
   const setUnit = useSetAtom(activeUnitAtom);
@@ -138,6 +140,7 @@ function HongbaoPage({
       )}
       style={sizeVars(sizes)}
       data-phase={phase}
+      data-fishpi-mine={mine || undefined}
       data-cover-pinned={opened || undefined}
     >
       <PageActions />
@@ -187,15 +190,17 @@ function HongbaoPage({
         </Reveal>
         {/* What a claimant typed and what the code said (05 §3); its
             sender's too once they tried it (自领, docs/self-claim-design.md). */}
-        {activity.judge && !activity.draft && (
+        {activity.judge && !activity.draft && !mine && (
           <MyJudgments activityId={activity.id} />
         )}
         {/* 代码判定红包 has its code where others have their 口令 (05 §9). */}
         {activity.judge ? (
-          <CodeEntry
-            published={Boolean(activity.judge.code)}
-            judge={activity.judge.judge}
-          />
+          !mine && (
+            <CodeEntry
+              published={Boolean(activity.judge.code)}
+              judge={activity.judge.judge}
+            />
+          )
         ) : (
           <PasswordSection
             activityId={activity.id}
@@ -205,12 +210,14 @@ function HongbaoPage({
           />
         )}
         {/* 接着玩 (docs/play-again-design.md): once taken part or over. */}
-        <PlayAgain
-          activity={activity}
-          view={view}
-          tookPart={opened}
-          author={Boolean(hongbao.author)}
-        />
+        {!mine && (
+          <PlayAgain
+            activity={activity}
+            view={view}
+            tookPart={opened}
+            author={Boolean(hongbao.author)}
+          />
+        )}
       </div>
       {flecks && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[100cqh]">

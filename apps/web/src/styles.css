@@ -2835,6 +2835,7 @@
   user-select: none;
 }
 /* A 打赏卡 embedded in another page shows nothing but the card. */
+body:has([data-fishpi-mine]) .build-stamp,
 html[data-embed] .build-stamp {
   display: none;
 }

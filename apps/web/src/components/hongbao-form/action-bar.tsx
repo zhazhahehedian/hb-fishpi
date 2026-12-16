@@ -76,7 +76,7 @@ export function SaveButtons({
   onUnschedule,
   small = false,
 }: {
-  payFirst?: boolean;
+  payFirst?: boolean | "preview";
   submit: Submit;
   /** Opened, or timed to open: only 保存修改 (scheduled-opening §2). */
   opened: boolean;
@@ -111,7 +111,9 @@ export function SaveButtons({
         : scheduled
           ? "保存并定时"
           : payFirst
-            ? "保存并去支付"
+            ? payFirst === "preview"
+              ? "保存并查看"
+              : "保存并去支付"
             : "保存并开放";
   if (opened)
     return (

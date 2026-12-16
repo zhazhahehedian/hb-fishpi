@@ -21,6 +21,7 @@ import {
   watchWords,
 } from "../../lib/notices";
 import { isApple } from "../../lib/platform";
+import { useSessionUser } from "../../lib/session";
 import { amountText } from "../../lib/units";
 import { useCooldownSeconds } from "../omnibox/cooldown";
 import { omniboxElements } from "../omnibox/elements";
@@ -157,6 +158,7 @@ function ActionHint({
   const embedded = useEmbedded();
   const reduced = useReducedMotionPref();
   const { phase, message, standing } = hongbao;
+  const user = useSessionUser();
   return (
     <div
       className="grid justify-items-center gap-1.5 px-6 text-center"
@@ -177,7 +179,9 @@ function ActionHint({
       {activity.points && !activity.draft && phase === "closed" && (
         <p className="text-xs text-ink-3">
           {activity.points.id === FPC_SYSTEM_ID
-            ? "参与免费，奖励发到你的模拟鱼排账号。"
+            ? user?.fishpiMineScope || !user
+              ? "参与免费，奖励发到你的鱼排账号。请在鱼排账单核对到账结果。"
+              : "参与免费，奖励发到你的模拟鱼排账号。"
             : pointsPrivacyLine(activity.points.host)}
         </p>
       )}

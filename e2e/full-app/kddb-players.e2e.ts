@@ -12,7 +12,48 @@ function button(root: Page | FrameLocator, name: string) {
   return root.getByRole("button", { name, exact: true }).first();
 }
 
-async function enter(page: Page, link: string) {
+async function practice(page: Page, game: FrameLocator, touch: boolean) {
+  const guide = game.getByRole("dialog", { name: "练习", exact: true });
+  const cells = guide.locator(".is-focused button.map-cell:enabled");
+  const action = (name: string) => guide.getByRole("button", { name, exact: true });
+  const shot = async (step: string) => {
+    if (process.env.KDDB_SHOTS)
+      await page.screenshot({ path: `test-results/mine-${touch ? "phone" : "desktop"}-${step}.png` });
+  };
+  await expect(guide).toBeVisible();
+  await action("关掉音效").click();
+  await action("打开音效").click();
+  await shot("start");
+  await cells.nth(4).click();
+  await expect(guide.locator(".guide-score")).toContainText("3 FPC");
+  await cells.nth(2).click();
+  await action("▶ 移到新卡").click();
+  await cells.first().click();
+  await expect(guide).toContainText("这次没有损失");
+  await cells.first().click();
+  await action("望远镜 1").click();
+  if (touch) {
+    await cells.nth(2).tap();
+    await expect(guide.locator(".in-look")).toHaveCount(1);
+    await cells.nth(2).tap();
+  } else await cells.nth(2).click();
+  await expect(guide).toContainText("你看到了钻石");
+  await shot("peek");
+  await action("见好就收").click();
+  await action("取消").click();
+  await action("见好就收").click();
+  await action("领取").click();
+  await expect(guide).toContainText("模拟已领");
+  await shot("done");
+  await action("开始挖宝").click();
+  await expect(game.locator(".earned")).toContainText("0 FPC");
+  await button(game, "怎么玩").click();
+  await button(game, "练习一下").click();
+  await action("关闭练习").click();
+  await expect(guide).toHaveCount(0);
+}
+
+async function enter(page: Page, link: string, touch = false) {
   await page.goto(link);
   await expect(
     page.getByText("参与免费，奖励发到你的模拟鱼排账号。"),
@@ -24,7 +65,7 @@ async function enter(page: Page, link: string) {
   await button(page, "允许").click();
   const game = page.frameLocator('iframe[src*="/v3/"]').first();
   await button(game, "开挖").click();
-  await button(game, "关闭练习").click();
+  await practice(page, game, touch);
   await expect(game.locator(".earned")).toContainText("FPC");
   return game;
 }
@@ -56,6 +97,7 @@ test("矿洞双人实玩，作者出资 1000，两人各到账 3，原单退回 
     const profile = await browser.newContext({
       baseURL,
       viewport: { width, height: 880 },
+      hasTouch: width < 500,
     });
     await profile.request.get(`/__local/full-app/login?role=${role}`);
     return profile.newPage();
@@ -82,7 +124,7 @@ test("矿洞双人实玩，作者出资 1000，两人各到账 3，原单退回 
     await expect(button(owner, "提前结束")).toBeVisible();
     const [one, two] = await Promise.all([
       enter(desktop, owner.url()),
-      enter(mobile, owner.url()),
+      enter(mobile, owner.url(), true),
     ]);
     await dig(one, "A1");
     await expect(

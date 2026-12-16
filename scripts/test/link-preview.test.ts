@@ -91,6 +91,26 @@ const enc = (path: string) =>
     .map((part) => encodeURIComponent(part))
     .join("/");
 
+it("passes the FishPi return cookie to the API while stripping the query", async () => {
+  const page = await visit(
+    "/fishpi/return?status=success&next=https://example.com",
+    {
+      headers: { Cookie: "hb_session_fishpi=fixture" },
+      api: (request) => {
+        expect(request.url).toBe(`${ORIGIN}/api/fishpi/return`);
+        expect(request.headers.get("Cookie")).toBe("hb_session_fishpi=fixture");
+        return new Response(null, {
+          status: 303,
+          headers: { Location: "/me" },
+        });
+      },
+    },
+  );
+  expect(page.assetCalls).toHaveLength(0);
+  expect(page.response.status).toBe(303);
+  expect(page.response.headers.get("Location")).toBe("/me");
+});
+
 describe("link previews", () => {
   it("writes a help page's own lines, and the site's address and picture", async () => {
     const page = await visit("/help/claim");

@@ -5,6 +5,8 @@ type ApiEnvVars = {
   AUTH_PROVIDER?: string;
   ADMIN_FISHPI_IDS?: string;
   FISHPI_CREDIT_MODE?: string;
+  FISHPI_CHECKOUT_MAX_FPC?: string;
+  FISHPI_MINE_SCOPE?: string;
   FISHPI_APP_ID?: string;
   FISHPI_APP_SECRET?: string;
   /** Built-in Mine judge ID allowed for FishPi FPC code-judge red packets. */

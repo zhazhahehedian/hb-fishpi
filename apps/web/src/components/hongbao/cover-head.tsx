@@ -12,6 +12,7 @@ import { cn } from "../../lib/cn";
 import { coverTags } from "../../lib/cover-tags";
 import { SiteOpenContext, useEmbedded } from "../../lib/embedded";
 import type { HongbaoActivity } from "../../lib/hongbao";
+import { isFishpiMine } from "../../lib/hongbao";
 import { markdownText } from "../../lib/markdown-text";
 import { useAttachedPageOpener } from "../shell/attached-page-state";
 import { useWindowInfo } from "../shell/window-info";
@@ -273,7 +274,7 @@ export function CoverHead({
           : "min-h-0 flex-1 justify-center gap-3 px-6",
       )}
     >
-      {!small && <PacketArt />}
+      {!small && <PacketArt activityId={activity.id} />}
       <p
         className={cn(
           "relative flex max-w-full items-center text-cream-2",
@@ -437,7 +438,7 @@ export function CoverHead({
                 <Squircle radius={10}>
                   <span className={chipLinkFace}>
                     <Globe className="size-3.5" aria-hidden="true" />
-                    附带网页
+                    {isFishpiMine(activity) ? "进入矿洞" : "附带网页"}
                   </span>
                 </Squircle>
               </button>
