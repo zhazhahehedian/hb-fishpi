@@ -486,6 +486,16 @@ export function fishpiGameRoom(source) {
   return code;
 }
 
+// Allow the sender to enter and play their own FishPi mine when FISHPI_ALLOW_SELF=1.
+export function fishpiGameWorker(source) {
+  const code = source.replaceAll("\r\n", "\n");
+  return replaceOnce(
+    code,
+    'if (info.points?.unit === "FPC" && !this.env.FISHPI_SELF_OID && info.sender && String(info.sender) === String(identity.sub))',
+    'if (info.points?.unit === "FPC" && !this.env.FISHPI_SELF_OID && this.env.FISHPI_ALLOW_SELF !== "1" && info.sender && String(info.sender) === String(identity.sub))',
+  );
+}
+
 export async function buildMineJudge(
   kddbRoot,
   page,

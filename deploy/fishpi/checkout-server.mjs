@@ -11,6 +11,7 @@ import {
   buildMineJudge,
   FISHPI_MINE_JUDGE_ID,
   fishpiGameRoom,
+  fishpiGameWorker,
   groupGameRules,
   installMineJudge,
 } from "./mine-judge.mjs";
@@ -40,6 +41,13 @@ if (process.argv[2] === "--build") {
         { filter: /[\\/]game[\\/]worker[\\/]room\.mjs$/ },
         async ({ path }) => ({
           contents: fishpiGameRoom(await readFile(path, "utf8")),
+          loader: "js",
+        }),
+      );
+      builder.onLoad(
+        { filter: /[\\/]game[\\/]worker[\\/]index\.mjs$/ },
+        async ({ path }) => ({
+          contents: fishpiGameWorker(await readFile(path, "utf8")),
           loader: "js",
         }),
       );
@@ -215,6 +223,7 @@ export async function startCheckout({ env, transport = fetch, prepare }) {
                   TICKET_KEY: mine.ticket,
                   ...(env.FISHPI_ART === "1" && { FISHPI_ART: "1" }),
                   ...(scope === "self" && { FISHPI_SELF_OID: admin }),
+                  ...(scope === "public" && { FISHPI_ALLOW_SELF: "1" }),
                 },
                 outboundService: async (req) => {
                   const url = new URL(req.url);
