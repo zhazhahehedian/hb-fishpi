@@ -20,6 +20,7 @@ import { activityShareUrl } from "../../lib/emoji-links";
 import { haptic } from "../../lib/haptics";
 import type { HongbaoActivity, PasswordView } from "../../lib/hongbao";
 import { openingLabel } from "../../lib/roster-time";
+import { useIdentity } from "../../lib/session";
 import { Panel } from "../page/page";
 import { PanelDialog } from "../shell/panel-dialog";
 import { WindowDialog } from "../shell/window-dialog";
@@ -133,6 +134,7 @@ function shareOf(
   activity: HongbaoActivity,
   password: string | undefined,
   { kind, width, post }: Choice,
+  fishpi: boolean,
 ) {
   const origin = window.location.origin;
   const url = activityShareUrl(activity.id, origin);
@@ -144,7 +146,8 @@ function shareOf(
   };
   // 红包页 leads to this 红包 (never with its 口令), or 红包站 to the site's
   // post when asked (05 §5 链接到哪).
-  const link: ShareLink = post ? { post: FORUM_POST_URL } : { page: url };
+  const link: ShareLink =
+    !fishpi && post ? { post: FORUM_POST_URL } : { page: url };
   switch (kind) {
     case "link":
       return forumShareLink(
@@ -169,7 +172,8 @@ function shareOf(
         origin,
         sender: activity.author.displayName,
         size: sizeOf(width),
-        link: post ? FORUM_POST_URL : url,
+        link: !fishpi && post ? FORUM_POST_URL : url,
+        format: fishpi ? "markdown" : "html",
       });
     case "url":
       return url;
@@ -277,6 +281,7 @@ function ShareForm({
   onClose: () => void;
 }) {
   const { compact } = useWindowInfo();
+  const { fishpi } = useIdentity();
   const rawId = useId();
   const [chosen, setChosen] = useState(readChoice);
   const [passwordIndex, setPasswordIndex] = useState(0);
@@ -285,26 +290,35 @@ function ShareForm({
   const raw = useCopy();
   const [status, setStatus] = useState("");
   // Without a 口令 to show (a guest while it runs), the cards with one go.
+  // FishPi uses standard Markdown posts, not LINUX DO mini-app iframes.
   const kinds = kindsOf[chosen.where].filter(
-    (kind) => !withPassword(kind) || passwords.known.length > 0,
+    (kind) =>
+      (!fishpi || kind !== "mini") &&
+      (!withPassword(kind) || passwords.known.length > 0),
   );
   const kind = kinds.includes(chosen.kind) ? chosen.kind : (kinds[0] ?? "link");
-  const choice = { ...chosen, kind };
+  const choice = { ...chosen, kind, post: fishpi ? false : chosen.post };
   const password = passwords.known[passwordIndex]?.text;
-  const text = shareOf(activity, password, choice);
+  const text = shareOf(activity, password, choice, fishpi);
   const size = sizeOf(choice.width);
 
   const choose = (change: Partial<Choice>) => {
     const next = { ...choice, ...change };
-    if (change.where && change.where !== choice.where)
-      next.kind = kindsOf[change.where][0] ?? "link";
+    if (change.where && change.where !== choice.where) {
+      const nextKinds = kindsOf[change.where].filter(
+        (each) => !fishpi || each !== "mini",
+      );
+      next.kind = nextKinds[0] ?? "link";
+    }
     setChosen(next);
     saveChoice(next);
   };
 
   const copied = `已复制${whereNames[choice.where]}的${
     kind === "image"
-      ? `红包实况图 ${size.width} × ${size.height}`
+      ? fishpi
+        ? "红包实况图 Markdown"
+        : `红包实况图 ${size.width} × ${size.height}`
       : cards[kind].title
   }`;
   const copyWith = (copier: ReturnType<typeof useCopy>) =>
@@ -407,7 +421,7 @@ function ShareForm({
               )}
             </Option>
           )}
-          {kind === "image" && (
+          {kind === "image" && !fishpi && (
             <Option label="大小">
               <Segmented
                 label="大小"
@@ -420,7 +434,7 @@ function ShareForm({
               />
             </Option>
           )}
-          {choice.where === "forum" && kind !== "mini" && (
+          {!fishpi && choice.where === "forum" && kind !== "mini" && (
             <Switch
               checked={choice.post}
               onChange={(post) => choose({ post })}

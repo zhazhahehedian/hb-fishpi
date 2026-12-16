@@ -201,11 +201,16 @@ export function createActivityImageEmbed(input: {
   sender: string;
   link: string;
   size?: ActivityImageEmbedSize;
+  format?: "html" | "markdown";
 }) {
   const size = input.size ?? ACTIVITY_IMAGE_EMBED_SIZES[0];
   // Both addresses without emoji (forumHref, 05 §5); the alt keeps them.
   const href = forumHref(activityImageUrl(input.activityId, input.origin));
   const alt = `${normalizeText(input.sender, "红包作者")}的红包：${encodeActivityEmoji(input.activityId)}`;
+  if (input.format === "markdown") {
+    const safeAlt = alt.replaceAll("[", "［").replaceAll("]", "］");
+    return `[![${safeAlt}](${href})](${forumHref(input.link)})`;
+  }
   return [
     `<a href="${escapeXml(forumHref(input.link))}">`,
     `<picture><source type="image/svg+xml" srcset="${escapeXml(href)} 1x"><img width="${size.width}" height="${size.height}" `,
