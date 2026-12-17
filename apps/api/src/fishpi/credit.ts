@@ -178,6 +178,7 @@ async function requestCredit(
     if (response.ok || (real && [400, 403].includes(response.status))) {
       const body = await response.json<{
         code?: number;
+        message?: string;
         error_code?: string;
         error_msg?: string;
         data?: Record<string, unknown>;
@@ -191,28 +192,32 @@ async function requestCredit(
         response.status === 400 &&
         body?.error_code === "BAD_REQUEST" &&
         body.error_msg === "应用无效";
-      if (
-        !response.ok &&
-        !body?.data &&
-        (invalidApp || (typeof body?.code === "number" && body.code !== 0))
-      )
-        throw new ActivityError(
-          409,
-          "FPC_REJECTED",
-          invalidApp || response.status === 403
-            ? "鱼排拒绝下单，请核对应用凭据和权限"
-            : "鱼排拒绝下单，请核对订单参数和应用配置",
-        );
+      if (!response.ok && !body?.data) {
+        const rejected =
+          invalidApp || (typeof body?.code === "number" && body.code !== 0);
+        const reason = body?.error_msg ?? body?.message;
+        const unavailable = reason === "应用不可用" || reason === "应用待审核";
+        const hint =
+          reason === "应用待审核"
+            ? "红包应用正在审核，暂时无法收款。"
+            : "红包暂时无法收款，请联系站长检查应用审核状态和收款权限。";
+        // A display hint by itself must never unlock a second payment attempt.
+        if (rejected)
+          throw new ActivityError(
+            409,
+            "FPC_REJECTED",
+            invalidApp || unavailable || response.status === 403
+              ? hint
+              : "鱼排未接受订单，请检查红包信息或联系站长。",
+          );
+        if (unavailable) throw new ActivityError(503, "FPC_UNCERTAIN", hint);
+      }
     }
   } catch (error) {
     if (error instanceof ActivityError) throw error;
     // Never include the request, credentials or upstream payload in errors.
   }
-  throw new ActivityError(
-    503,
-    "FPC_UNCERTAIN",
-    "积分订单尚未确认，请稍后核对原单",
-  );
+  throw new ActivityError(503, "FPC_UNCERTAIN", "暂未收到鱼排的订单确认。");
 }
 
 export async function verifyNotification(

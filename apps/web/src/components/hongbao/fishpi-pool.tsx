@@ -1,9 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import type { HongbaoActivity } from "../../lib/hongbao";
 import { isFishpiMine } from "../../lib/hongbao";
-import { Panel } from "../page/page";
+import { Callout, Panel } from "../page/page";
 import { Button } from "../ui/button";
+import { CopyLabelButton } from "../ui/copy-button";
+
+class PoolError extends Error {}
 
 type Pool = {
   checkout?: {
@@ -34,8 +38,6 @@ function checkoutMessage(pool: Pool, checkout: NonNullable<Pool["checkout"]>) {
       ? `已支付 ${pool.amount} FPC，结算明细待核对。红包尚未开放。`
       : `已支付 ${pool.amount} FPC，开发者分成 ${checkout.payee} FPC。红包尚未开放。`;
   }
-  if (pool.status === "creating")
-    return "下单结果待核对。请在鱼排后台查询商户单号，勿重复下单。";
   if (
     pool.status === "pending" &&
     checkout.expiresAt &&
@@ -104,7 +106,7 @@ export function FishpiPool({
     });
     const data = await res.json();
     if (!res.ok)
-      throw new Error(data?.error?.message ?? "操作未完成，请核对订单");
+      throw new PoolError(data?.error?.message ?? "操作未完成，请核对订单");
     return data;
   };
   async function run(
@@ -142,14 +144,21 @@ export function FishpiPool({
       } else await post("/fpc/refund");
       window.location.reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "请核对订单状态");
+      setError(
+        action === "checkout" && !(e instanceof PoolError)
+          ? "无法确认下单结果，请刷新页面核对订单。"
+          : e instanceof Error
+            ? e.message
+            : "请核对订单状态",
+      );
+      await query.refetch();
       setBusy(false);
-      void query.refetch();
     }
   }
   if (pool.checkout) {
     const checkout = pool.checkout;
     const mine = isFishpiMine(activity);
+    const unconfirmed = pool.status === "creating" && !checkout.refundNotified;
     const showOrder =
       checkout.merchantNo &&
       (!mine || !paid || checkout.refundNotified || pool.held > 0 || error);
@@ -165,21 +174,42 @@ export function FishpiPool({
         <h3 className="font-medium text-ink">
           {mine ? "矿洞奖池" : "鱼排收银台联调"} · {pool.amount} FPC
         </h3>
-        <p aria-live="polite" className="text-sm text-ink-2">
-          {paid && !activity.draft && !checkout.refundNotified
-            ? `已发 ${pool.issued}${pool.held ? ` · 待核对 ${pool.held}` : ""} · 剩余 ${left} FPC`
-            : checkoutMessage(pool, checkout)}
-          {paid &&
-            pool.held > 0 &&
-            " 发放中的积分已预留。如长时间未到账，请核对鱼排账单，勿重复发分。"}
-          {paid && ended && left > 0 && " 未发余款暂不自动退回。"}
-          {paid && checkout.refundNotified && " 已冻结领取和新发放。"}
-          {paid &&
-            checkout.mine === "self" &&
-            !activity.draft &&
-            !ended &&
-            " 仅限本人领取。"}
-        </p>
+        {unconfirmed ? (
+          <div role="status">
+            <Callout
+              tone="warning"
+              icon={AlertTriangle}
+              title={error || "暂未获取到鱼排收银台链接"}
+            >
+              扣款结果尚未确认，请先
+              <a
+                className="text-accent-ink underline underline-offset-2"
+                href="https://credit.yuis.cc/trade/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                查看鱼排账单
+              </a>
+              ，勿重复下单。若状态一直未更新，请将商户单号发给站长核对。
+            </Callout>
+          </div>
+        ) : (
+          <p aria-live="polite" className="text-sm text-ink-2">
+            {paid && !activity.draft && !checkout.refundNotified
+              ? `已发 ${pool.issued}${pool.held ? ` · 待核对 ${pool.held}` : ""} · 剩余 ${left} FPC`
+              : checkoutMessage(pool, checkout)}
+            {paid &&
+              pool.held > 0 &&
+              " 发放中的积分已预留。如长时间未到账，请核对鱼排账单，勿重复发分。"}
+            {paid && ended && left > 0 && " 未发余款暂不自动退回。"}
+            {paid && checkout.refundNotified && " 已冻结领取和新发放。"}
+            {paid &&
+              checkout.mine === "self" &&
+              !activity.draft &&
+              !ended &&
+              " 仅限本人领取。"}
+          </p>
+        )}
         {showOrder && (
           <p className="break-all text-xs text-ink-3">
             商户单号 {checkout.merchantNo}
@@ -191,7 +221,7 @@ export function FishpiPool({
             )}
           </p>
         )}
-        {error && (
+        {error && !unconfirmed && (
           <p role="alert" className="text-sm text-danger">
             {error}
           </p>
@@ -204,6 +234,11 @@ export function FishpiPool({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
+          {unconfirmed && checkout.merchantNo && (
+            <CopyLabelButton size="sm" value={checkout.merchantNo}>
+              复制商户单号
+            </CopyLabelButton>
+          )}
           {paid &&
             checkout.mine &&
             !checkout.refundNotified &&
@@ -241,13 +276,16 @@ export function FishpiPool({
               disabled={busy}
               onClick={() => void run("checkout")}
             >
-              {pool.status === "pending"
-                ? "返回原收银台"
-                : `前往鱼排支付 ${pool.amount} FPC`}
+              {busy
+                ? "正在前往收银台…"
+                : pool.status === "pending"
+                  ? "返回原收银台"
+                  : `前往鱼排支付 ${pool.amount} FPC`}
             </Button>
           )}
           {showOrder && (
             <Button
+              size={unconfirmed ? "sm" : "md"}
               disabled={busy || query.isFetching}
               onClick={() => void query.refetch()}
             >

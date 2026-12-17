@@ -302,6 +302,9 @@ describe("FishPi merchant checkout with the network stubbed", () => {
         ),
       )
       .mockResolvedValueOnce(
+        Response.json({ code: 400, message: "应用待审核" }, { status: 400 }),
+      )
+      .mockResolvedValueOnce(
         Response.json(
           { error_code: "BAD_REQUEST", error_msg: "应用无效" },
           { status: 400 },
@@ -312,14 +315,45 @@ describe("FishPi merchant checkout with the network stubbed", () => {
     expect(denied.status).toBe(409);
     expect(await denied.text()).not.toContain(config.FISHPI_APP_SECRET);
     expect(await state()).toMatchObject({ status: "draft" });
+    const reviewing = await post("pay");
+    expect(reviewing.status).toBe(409);
+    expect(await reviewing.text()).toContain("红包应用正在审核");
+    expect(await state()).toMatchObject({ status: "draft" });
     const invalidApp = await post("pay");
     expect(invalidApp.status).toBe(409);
-    expect(await invalidApp.text()).toContain("核对应用凭据");
+    expect(await invalidApp.text()).toContain("红包暂时无法收款");
     expect(await state()).toMatchObject({ status: "draft" });
     expect((await post("pay")).status).toBe(503);
     expect(await state()).toMatchObject({ status: "creating" });
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
+
+  it.each([
+    [400, "BAD_REQUEST", "应用待审核", "红包应用正在审核"],
+    [403, "FORBIDDEN", "应用不可用", "红包暂时无法收款"],
+    [400, "BAD_REQUEST", config.FISHPI_APP_SECRET, "暂未收到鱼排的订单确认"],
+  ] as const)(
+    "explains %i %s without unlocking an uncertain order",
+    async (status, error_code, error_msg, hint) => {
+      const { post, state } = await fixture();
+      const fetcher = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          Response.json({ error_code, error_msg }, { status }),
+        );
+      const result = await post("pay");
+      expect(result.status).toBe(503);
+      const text = await result.text();
+      expect(text).toContain(hint);
+      expect(text).not.toContain(config.FISHPI_APP_SECRET);
+      expect(await state()).toMatchObject({
+        status: "creating",
+        checkout: { url: null },
+      });
+      expect((await post("pay")).status).toBe(409);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("keeps an uncertain creation for review and does not resend it", async () => {
     const { post, state } = await fixture();

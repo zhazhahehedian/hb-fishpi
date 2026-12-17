@@ -58,6 +58,7 @@ for (const [name, value] of Object.entries({
 }))
   await writeFile(join(temp, name), value);
 let order;
+let checkoutAttempts = 0;
 const sends = [];
 const service = await startCheckout({
   env: {
@@ -107,6 +108,12 @@ const service = await startCheckout({
     if (url === "https://credit.yuis.cc/api/v1/merchant/orders") {
       assert.equal(fields.payer_oid, admin);
       assert.equal(fields.amount, pool);
+      checkoutAttempts++;
+      if (fault === "checkout")
+        return Response.json(
+          { error_code: "BAD_REQUEST", error_msg: "应用待审核" },
+          { status: 400 },
+        );
       order = {
         merchant: fields.merchant_order_no,
         trade: "123456789",
@@ -180,7 +187,7 @@ const owner = await login(token);
 const page = group ? await login(playerToken) : owner;
 const button = (p, name) =>
   p.getByRole("button", { name, exact: true }).first();
-try {
+async function checkMine() {
   await owner.goto(origin + "/new");
   await owner
     .getByRole("button", { name: /矿洞夺宝/ })
@@ -191,9 +198,9 @@ try {
   await expect(owner.locator("#hb-code-total")).toHaveValue(String(pool));
   await owner.locator("#hb-code-total").press("Enter");
   if (group) {
-    await expect(owner.locator("#hb-param-initialChances")).toHaveValue("15");
+    await expect(owner.locator("#hb-param-initialChances")).toHaveValue("99");
     await expect(
-      owner.getByText("每人初始 15 次，挖到双铁镐另加 3 次").first(),
+      owner.getByText(/每人挖完 99 下/).first(),
     ).toBeVisible();
     await owner.getByText("自己定价", { exact: true }).first().click();
     const price = owner.locator("#hb-param-smallReward");
@@ -209,16 +216,36 @@ try {
     await chances.fill("10");
     await expect(owner.getByText(/每人挖完 10 下/).first()).toBeVisible();
     await expect(owner.getByText(/钻石 5 FPC/).first()).toBeVisible();
-    await owner.getByText("钻石 2 倍", { exact: true }).first().click();
-    await expect(chances).toHaveValue("15");
-    await expect(
-      owner.getByText("每颗绿宝石 1 FPC，钻石 2 FPC").first(),
-    ).toBeVisible();
+    await chances.fill("99");
+    await expect(owner.getByText(/每人挖完 99 下/).first()).toBeVisible();
   }
   await button(owner, "下一步").click();
   await owner.locator("#hb-title").fill("本地实测");
   await button(owner, "保存并去支付").click();
   await button(owner, `前往鱼排支付 ${pool} FPC`).click();
+  if (fault === "checkout") {
+    await expect(owner.getByText(/红包应用正在审核/).first()).toBeVisible();
+    const { merchant_no } = await service.db
+      .prepare("SELECT merchant_no FROM fishpi_orders")
+      .first();
+    await button(owner, "刷新订单状态").click();
+    await owner.reload();
+    await expect(
+      owner.getByText(/暂未获取到鱼排收银台链接/).first(),
+    ).toBeVisible();
+    await expect(
+      owner.getByText(merchant_no, { exact: false }).first(),
+    ).toBeVisible();
+    await expect(button(owner, "复制商户单号")).toBeVisible();
+    await expect(
+      owner.getByRole("link", { name: "查看鱼排账单" }).first(),
+    ).toHaveAttribute("href", "https://credit.yuis.cc/trade/");
+    await expect(button(owner, `前往鱼排支付 ${pool} FPC`)).toHaveCount(0);
+    assert.equal(checkoutAttempts, 1);
+    assert.equal(sends.length, 0);
+    console.log("PASS", scope, fault);
+    return;
+  }
   await owner.waitForURL("https://credit.yuis.cc/**");
   for (let i = 0; i < 2; i++) {
     const reply = await owner
@@ -303,15 +330,17 @@ try {
     const game = page.frameLocator('iframe[src*="/v3/"]').first();
     await button(game, "开挖").click();
     await button(game, "关闭练习").click();
-    await expect.poll(() => joined?.game?.pool).toBe(pool);
-    assert.equal(joined.game.rules.bigMultiplier, group ? 2 : 5);
+    // The game counts tenths of an FPC. Checkout and payouts use whole FPC.
+    await expect.poll(() => joined?.game?.pool).toBe(pool * 10);
+    assert.equal(joined.game.rules.step, "0.1");
+    assert.equal(joined.game.rules.bigMultiplier, 5);
     if (group) {
-      assert.equal(joined.game.rules.smallReward, 1);
-      assert.equal(joined.game.rules.initialChances, 15);
-      assert.equal(joined.me.chances, 15);
+      assert.equal(joined.game.rules.smallReward, 10);
+      assert.equal(joined.game.rules.initialChances, 99);
+      assert.equal(joined.me.chances, 99);
     }
-    // A one-point pool drains on the first reward and auto-collects.
-    for (let i = 0; i < 16; i++) {
+    // The one-point pool auto-collects once the player earns all ten units.
+    for (let i = 0; i < 24; i++) {
       await game
         .getByRole("button", { name: /点按挖开/ })
         .first()
@@ -371,6 +400,9 @@ try {
     await checkPacket(page, false);
   }
   console.log("PASS", scope, fault || "success", pool, issued);
+}
+try {
+  await checkMine();
 } catch (e) {
   for (const frame of page.frames())
     console.log(
